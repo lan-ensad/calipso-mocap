@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Mannequin animé (capture de mouvement) dans un décor en gaussian splatting, rendu avec PlayCanvas (WebGPU / WebGL2, WebXR).">
+<title>Mannequin au jardin — PlayCanvas</title>
+<!-- Résolution des imports « playcanvas » (moteur et scripts ESM fournis avec lui) vers lib/,
+     copié depuis node_modules par scripts/vendor.mjs. -->
+<script type="importmap">
+{
+  "imports": {
+    "playcanvas": "./lib/playcanvas/playcanvas.min.mjs",
+    "playcanvas/scripts/": "./lib/playcanvas/scripts/"
+  }
+}
+</script>
+<link rel="modulepreload" href="./lib/playcanvas/playcanvas.min.mjs">
+<link rel="icon" href="data:,">
+<style>
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; background: #050505; color: #fff;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    touch-action: none; -webkit-user-select: none; user-select: none;
+  }
+  canvas#app { display: block; width: 100%; height: 100%; outline: none; }
+  button { font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  #play {
+    position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom));
+    transform: translateX(-50%); width: 68px; height: 68px; padding: 0;
+    border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.85);
+    background: rgba(0, 0, 0, 0.45); color: #fff; display: grid; place-items: center;
+  }
+  #play svg { width: 28px; height: 28px; fill: currentColor; }
+  #play:active { background: rgba(255, 255, 255, 0.25); }
+  #vr {
+    position: fixed; top: calc(12px + env(safe-area-inset-top)); right: 12px;
+    padding: 10px 16px; border-radius: 22px; border: 2px solid rgba(255, 255, 255, 0.85);
+    background: rgba(0, 0, 0, 0.5); color: #fff; font-size: 15px;
+  }
+  #vr[hidden] { display: none; }
+  #credits {
+    position: fixed; right: 8px; bottom: calc(4px + env(safe-area-inset-bottom));
+    max-width: calc(50% - 50px); text-align: right;
+    font-size: 11px; line-height: 1.35; color: rgba(255, 255, 255, 0.8); text-shadow: 0 0 3px #000;
+  }
+  #credits a { color: inherit; }
+  #hud {
+    position: fixed; left: 8px; top: calc(8px + env(safe-area-inset-top)); pointer-events: none;
+    font-size: 11px; line-height: 1.35; font-family: Menlo, Consolas, "DejaVu Sans Mono", monospace; color: rgba(255, 255, 255, 0.75);
+    text-shadow: 0 0 3px #000; white-space: pre;
+  }
+  #status {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    padding: 10px 16px; border-radius: 8px; background: rgba(0, 0, 0, 0.6);
+    font-size: 15px; pointer-events: none; text-align: center; max-width: 80%;
+  }
+  #status[hidden] { display: none; }
+  body.noui .ui { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="app"></canvas>
+<div id="status" class="ui">Chargement…</div>
+<div id="hud" class="ui"></div>
+<button id="vr" class="ui" type="button" hidden title="Casque : gâchette = lecture / pause">Entrer en VR</button>
+<button id="play" class="ui" type="button" aria-label="Lecture" title="Lecture / pause (Espace)">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path id="play-icon" d="M7 4v16l13-8z"/></svg>
+</button>
+<div id="credits" class="ui"></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

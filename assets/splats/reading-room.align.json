@@ -1,0 +1,63 @@
+{
+ "scene": "reading-room",
+ "id": "9d370db9",
+ "titre": "Reading Room (No Lidar, Only Photos)",
+ "auteur": "Ethan (ethan3111)",
+ "licence": "CC BY 4.0",
+ "source": "https://superspl.at/scene/9d370db9",
+ "gaussiennes": 5722544,
+ "blender_root": {
+  "location": [
+   2.0957,
+   -3.1501,
+   2.369
+  ],
+  "rotation_euler_deg": [
+   0,
+   180,
+   0
+  ],
+  "scale": 1.0
+ },
+ "sol": {
+  "z_repere_tourne": -2.369,
+  "densite_pic": 7208,
+  "gaussiennes_colonne": 53992,
+  "rayon_colonne_m": 3.0,
+  "methode": "pic dense le plus bas sous l'origine (estimation, à affiner à l'œil)"
+ },
+ "origine": {
+  "methode": "zone dégagée (sol présent, 0,3-1,9 m libre) la plus proche du centre de l'emprise",
+  "decalage_depuis_centre_m": [
+   -0.395,
+   0.026
+  ],
+  "obstacles_residuels": 0
+ },
+ "emprise_alignee_p2_p98": {
+  "min": [
+   -10.125,
+   -9.625,
+   -0.039
+  ],
+  "max": [
+   10.916,
+   9.574,
+   6.307
+  ]
+ },
+ "camera_auteur": {
+  "position": [
+   1.6373,
+   3.1057,
+   4.125
+  ],
+  "target": [
+   4.5154,
+   -9.0491,
+   1.9142
+  ],
+  "fov_vertical_deg": 75
+ },
+ "hauteur_camera_au_dessus_du_sol": 4.125
+}

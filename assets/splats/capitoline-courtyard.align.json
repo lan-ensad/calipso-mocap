@@ -1,0 +1,63 @@
+{
+ "scene": "capitoline-courtyard",
+ "id": "5ab604fa",
+ "titre": "Capitoline Museum Courtyard",
+ "auteur": "David Fletcher (artfletch)",
+ "licence": "CC BY 4.0",
+ "source": "https://superspl.at/scene/5ab604fa",
+ "gaussiennes": 4998324,
+ "blender_root": {
+  "location": [
+   -1.3086,
+   -1.7546,
+   -0.7264
+  ],
+  "rotation_euler_deg": [
+   0,
+   180,
+   0
+  ],
+  "scale": 1.0
+ },
+ "sol": {
+  "z_repere_tourne": 0.7264,
+  "densite_pic": 3738,
+  "gaussiennes_colonne": 23097,
+  "rayon_colonne_m": 1.5,
+  "methode": "pic dense le plus bas sous l'origine (estimation, à affiner à l'œil)"
+ },
+ "origine": {
+  "methode": "zone dégagée (sol présent, 0,3-1,9 m libre) la plus proche du centre de l'emprise",
+  "decalage_depuis_centre_m": [
+   0.923,
+   1.888
+  ],
+  "obstacles_residuels": 0
+ },
+ "emprise_alignee_p2_p98": {
+  "min": [
+   -15.375,
+   -10.375,
+   -0.025
+  ],
+  "max": [
+   13.529,
+   6.599,
+   13.089
+  ]
+ },
+ "camera_auteur": {
+  "position": [
+   -5.8221,
+   2.8411,
+   2.6885
+  ],
+  "target": [
+   39.4046,
+   -60.7991,
+   14.9146
+  ],
+  "fov_vertical_deg": 86
+ },
+ "hauteur_camera_au_dessus_du_sol": 2.688
+}

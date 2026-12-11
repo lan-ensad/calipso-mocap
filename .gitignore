@@ -1,0 +1,34 @@
+# Données brutes (volumineuses, licences variables) : récupérées par tools/fetch_data.sh
+data/
+
+# Pose2Sim : liens vers les vidéos et sorties intermédiaires volumineuses.
+# Les sorties utiles (pose-3d/*.trc, kinematics/*.mot, *.osim) restent versionnées.
+mocap/**/videos/
+mocap/**/pose/
+mocap/**/pose-associated/
+mocap/**/pose-sync/
+mocap/**/*.mp4
+mocap/**/logs.txt
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Web
+node_modules/
+web/dist/
+web/assets-test/
+
+# Godot
+.godot/
+godot/build/
+
+# Blender
+*.blend1
+# Bibliothèques de scènes splat (volumineuses) : tools/build_splat_libs.sh
+blender/splats/
+
+# Système
+.DS_Store
+Thumbs.db

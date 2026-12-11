@@ -1,0 +1,16 @@
+--- /tmp/claude-1000/-media-no-one-data-mifa-Documents-CV-chaillot-exercices-int-gration/99b6cac8-4eec-4553-8a13-4dcd0f1dd9f0/scratchpad/gaussian_backend_selector.gd.orig	2026-12-11 17:59:49.419577727 +0100
++++ gaussian_backend_selector.gd	2026-12-11 17:59:49.432015570 +0100
+@@ -99,7 +99,12 @@
+ ## Auto prefers Compute on Forward+ with a RenderingDevice (preserving current
+ ## behavior for existing projects); Mobile/Compatibility prefer Raster.
+ static func _compute_preferred() -> bool:
+-	if RenderingServer.get_rendering_device() == null:
++	# Correctif web : les modèles d'export web sont compilés sans
++	# RenderingDevice, la méthode n'y existe pas et un appel statique direct
++	# empêche la compilation du script (donc de GaussianSplatNode).
++	if not ClassDB.class_has_method("RenderingServer", "get_rendering_device"):
++		return false
++	if RenderingServer.call("get_rendering_device") == null:
+ 		return false
+ 	var method := str(ProjectSettings.get_setting("rendering/renderer/rendering_method", "forward_plus"))
+ 	return method == "forward_plus"

@@ -1,0 +1,15 @@
+{
+  "name": "calipso-web",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Expérience web : mannequin animé dans un décor gaussian splatting (PlayCanvas)",
+  "type": "module",
+  "scripts": {
+    "vendor": "node scripts/vendor.mjs",
+    "postinstall": "node scripts/vendor.mjs",
+    "serve": "python3 ../tools/serve_web.py . --gzip"
+  },
+  "dependencies": {
+    "playcanvas": "2.24.4"
+  }
+}

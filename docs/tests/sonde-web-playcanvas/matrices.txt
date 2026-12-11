@@ -1,0 +1,49 @@
+# Ordinateur, Chromium 140 (Playwright), 1280x720, Small Garden, caméra auteur
+c-webgl2-orbit     device=webgl2&cam=author&spin=6&input=0                chromium 1 0 -
+c-webgl2-static    device=webgl2&cam=author&spin=0&input=0                chromium 1 0 -
+c-webgpu-orbit     device=webgpu&cam=author&spin=6&input=0                chromium 1 0 webgpu
+c-webgpu-static    device=webgpu&cam=author&spin=0&input=0                chromium 1 0 webgpu
+c-webgpu-cpusort   device=webgpu&sort=cpu&cam=author&spin=6&input=0       chromium 1 0 webgpu
+c-webgpu-prof      device=webgpu&cam=author&spin=6&input=0&gpuprof        chromium 1 0 webgpu
+c-webgl2-prof      device=webgl2&cam=author&spin=6&input=0&gpuprof        chromium 1 0 -
+c159-webgl2-orbit  device=webgl2&cam=author&spin=6&input=0                chromium 1 0 exe159
+c159-webgpu-orbit  device=webgpu&cam=author&spin=6&input=0                chromium 1 0 webgpu,exe159
+# Pixel 7 émulé (412x839, DPR 2,625 -> rendu plafonné à DPR 2), Chromium 140, Small Garden, caméra auteur, orbite 6°/s
+m1-webgl2-orbit    device=webgl2&cam=author&spin=6&input=0                chromium 1 1 -
+m4-webgl2-orbit    device=webgl2&cam=author&spin=6&input=0                chromium 4 1 -
+m6-webgl2-orbit    device=webgl2&cam=author&spin=6&input=0                chromium 6 1 -
+m6-webgl2-static   device=webgl2&cam=author&spin=0&input=0                chromium 6 1 -
+m6-webgl2-dpr1     device=webgl2&cam=author&spin=6&input=0&dpr=1          chromium 6 1 -
+m1-webgpu-orbit    device=webgpu&cam=author&spin=6&input=0                chromium 1 1 webgpu
+m4-webgpu-orbit    device=webgpu&cam=author&spin=6&input=0                chromium 4 1 webgpu
+m6-webgpu-orbit    device=webgpu&cam=author&spin=6&input=0                chromium 6 1 webgpu
+m6-webgpu-prof     device=webgpu&cam=author&spin=6&input=0&gpuprof        chromium 6 1 webgpu
+# Capitoline Courtyard LOD (5 M au niveau 0, 6 niveaux), orbite 6°/s autour du mannequin
+L-c-webgpu-2M      device=webgpu&decor=capitoline-lod&budget=2000000&spin=6&input=0   chromium 1 0 webgpu
+L-c-webgpu-1M      device=webgpu&decor=capitoline-lod&budget=1000000&spin=6&input=0   chromium 1 0 webgpu
+L-c-webgl2-1M      device=webgl2&decor=capitoline-lod&budget=1000000&spin=6&input=0   chromium 1 0 -
+L-c-webgl2-600k    device=webgl2&decor=capitoline-lod&budget=600000&spin=6&input=0    chromium 1 0 -
+L-m4-webgl2-1M     device=webgl2&decor=capitoline-lod&budget=1000000&spin=6&input=0   chromium 4 1 -
+L-m6-webgl2-1M     device=webgl2&decor=capitoline-lod&budget=1000000&spin=6&input=0   chromium 6 1 -
+L-m6-webgl2-600k   device=webgl2&decor=capitoline-lod&budget=600000&spin=6&input=0    chromium 6 1 -
+L-m4-webgpu-1M     device=webgpu&decor=capitoline-lod&budget=1000000&spin=6&input=0   chromium 4 1 webgpu
+L-m6-webgpu-1M     device=webgpu&decor=capitoline-lod&budget=1000000&spin=6&input=0   chromium 6 1 webgpu
+L-c-webgpu-1M-prof device=webgpu&decor=capitoline-lod&budget=1000000&spin=6&input=0&gpuprof chromium 1 0 webgpu
+# Tri exécuté sur le fil principal (bridage CDP appliqué au tri)
+m4-webgl2-inline   device=webgl2&cam=author&spin=6&input=0                chromium 4 1 inline
+m6-webgl2-inline   device=webgl2&cam=author&spin=6&input=0                chromium 6 1 inline
+L-m6-webgl2-1M-inline   device=webgl2&decor=capitoline-lod&budget=1000000&spin=6&input=0  chromium 6 1 inline
+L-m6-webgl2-600k-inline device=webgl2&decor=capitoline-lod&budget=600000&spin=6&input=0   chromium 6 1 inline
+# Sans COOP/COEP (comme GitHub Pages), gzip actif
+g-webgl2-orbit     device=webgl2&cam=author&spin=6&input=0                chromium 1 0 port=8071
+g-webgpu-orbit     device=webgpu&cam=author&spin=6&input=0                chromium 1 0 webgpu,port=8071
+g-m6-auto-orbit    cam=author&spin=6&input=0                              chromium 6 1 webgpu,port=8071
+# Capitoline LOD en blocs de 128 k (--lod-chunk-count 128, 73 blocs)
+L128-c-webgpu-1M   device=webgpu&decor=capitoline-lod&src=assets-test/capitoline-lod-128/lod-meta.json&budget=1000000&spin=6&input=0  chromium 1 0 webgpu
+L128-c-webgl2-600k device=webgl2&decor=capitoline-lod&src=assets-test/capitoline-lod-128/lod-meta.json&budget=600000&spin=6&input=0   chromium 1 0 -
+L128-m6-webgl2-1M  device=webgl2&decor=capitoline-lod&src=assets-test/capitoline-lod-128/lod-meta.json&budget=1000000&spin=6&input=0  chromium 6 1 -
+L128-m6-webgl2-600k device=webgl2&decor=capitoline-lod&src=assets-test/capitoline-lod-128/lod-meta.json&budget=600000&spin=6&input=0  chromium 6 1 -
+L128-m6-webgpu-1M  device=webgpu&decor=capitoline-lod&src=assets-test/capitoline-lod-128/lod-meta.json&budget=1000000&spin=6&input=0  chromium 6 1 webgpu
+L128b-m6-webgl2-1M  device=webgl2&decor=capitoline-lod&src=assets-test/capitoline-lod-128/lod-meta.json&budget=1000000&spin=6&input=0  chromium 6 1 -
+L128b-m6-webgpu-1M  device=webgpu&decor=capitoline-lod&src=assets-test/capitoline-lod-128/lod-meta.json&budget=1000000&spin=6&input=0  chromium 6 1 webgpu
+Lb-m6-webgl2-1M     device=webgl2&decor=capitoline-lod&budget=1000000&spin=6&input=0   chromium 6 1 -

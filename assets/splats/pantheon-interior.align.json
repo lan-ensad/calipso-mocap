@@ -1,0 +1,63 @@
+{
+ "scene": "pantheon-interior",
+ "id": "dac6e508",
+ "titre": "The Pantheon Interior",
+ "auteur": "David Fletcher (artfletch)",
+ "licence": "CC BY 4.0",
+ "source": "https://superspl.at/scene/dac6e508",
+ "gaussiennes": 3999998,
+ "blender_root": {
+  "location": [
+   0.6836,
+   0.9641,
+   -0.746
+  ],
+  "rotation_euler_deg": [
+   0,
+   180,
+   0
+  ],
+  "scale": 1.0
+ },
+ "sol": {
+  "z_repere_tourne": 0.746,
+  "densite_pic": 5563,
+  "gaussiennes_colonne": 35281,
+  "rayon_colonne_m": 3.0,
+  "methode": "pic dense le plus bas sous l'origine (estimation, à affiner à l'œil)"
+ },
+ "origine": {
+  "methode": "zone dégagée (sol présent, 0,3-1,9 m libre) la plus proche du centre de l'emprise",
+  "decalage_depuis_centre_m": [
+   -0.374,
+   -0.68
+  ],
+  "obstacles_residuels": 0
+ },
+ "emprise_alignee_p2_p98": {
+  "min": [
+   -13.125,
+   -12.625,
+   -0.008
+  ],
+  "max": [
+   13.873,
+   13.985,
+   20.359
+  ]
+ },
+ "camera_auteur": {
+  "position": [
+   8.5272,
+   6.5356,
+   1.786
+  ],
+  "target": [
+   -6.279,
+   -1.2049,
+   11.3932
+  ],
+  "fov_vertical_deg": 100
+ },
+ "hauteur_camera_au_dessus_du_sol": 1.786
+}

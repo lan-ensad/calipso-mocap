@@ -1,0 +1,15 @@
+[remap]
+
+importer="gaussian.splat.importer"
+importer_version=5
+type="Resource"
+uid="uid://djdki2qvpyv0n"
+path="res://.godot/imported/small-garden.sog-e6c5b8ec79b0959d9c2fd5e95fbc7b5d.res"
+
+[deps]
+
+source_file="res://assets/decors/small-garden.sog"
+dest_files=["res://.godot/imported/small-garden.sog-e6c5b8ec79b0959d9c2fd5e95fbc7b5d.res"]
+
+[params]
+
