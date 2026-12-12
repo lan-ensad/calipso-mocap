@@ -1,0 +1,15 @@
+{
+ "source_meta_sha256": "b897cbd741f4f75b9e348da192279c3a3e19b0cab0f83da9f2f1c7cf4fa8a6fd",
+ "niveaux": 6,
+ "decimation": "50 % par niveau (-d 50%)",
+ "blocs_k": 128,
+ "sh_max_par_niveau": [
+  3,
+  3,
+  3,
+  3,
+  3,
+  3
+ ],
+ "outil": "splat-transform v3.13.1"
+}

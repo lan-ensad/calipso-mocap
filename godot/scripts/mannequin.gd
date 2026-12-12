@@ -1,21 +1,38 @@
 extends Node3D
 class_name Mannequin
 
-## Mannequin animé : utilise l'enfant « Model » (ou instancie `model_scene`),
-## mesure sa hauteur, pose ses pieds sur le plan y = 0 du nœud parent et pilote
-## l'AnimationPlayer (lecture en boucle, pause, retour à la première image).
+## Mannequin animé à plusieurs prises de mocap.
 ##
-## La mise au sol repose sur un skinning CPU des sommets du bas du corps,
-## échantillonné sur toute l'animation : le décalage vertical retenu est la
-## médiane des minima par image, ce qui garde le contact du pied d'appui à
-## quelques centimètres près sur tout le cycle, sans dépendre du renderer.
+## Le modèle est l'enfant « Model » (glTF importé en scène) ou `model_scene`.
+## Les prises supplémentaires (`extra_take_scenes`, glTF au même squelette) ne
+## fournissent que leur animation, ajoutée à l'AnimationPlayer du modèle : un
+## seul maillage en mémoire, bascule de prise sans changement de nœud.
+##
+## Continuité : toute discontinuité (changement de prise, reprise au début) passe
+## par un fondu de pose (PoseFade, modificateur de squelette), y compris en pause.
+##
+## Fin de prise : arrêt sur la dernière image (la prise est une performance
+## complète, sa fin ne rejoint pas son début) ; « lecture » relance alors depuis
+## le début, avec fondu. Option `loop` : reprise automatique, avec fondu.
+##
+## Mise au sol : `auto_ground` mesure les pieds sur toute l'animation (skinning
+## CPU) et décale le modèle ; inutile pour les GLB MPFB, déjà posés sur y = 0.
 
 signal playing_changed(playing: bool)
+signal take_changed(take: StringName)
 
 ## Scène du modèle (glTF importé en scène), utilisée en l'absence d'enfant « Model ».
 @export var model_scene: PackedScene
-## Animation à jouer ; vide = première animation trouvée.
-@export var animation_name: StringName = &""
+## Scènes dont seule l'animation est reprise (même squelette que le modèle).
+@export var extra_take_scenes: Array[PackedScene] = []
+## Prise initiale ; vide = première animation trouvée.
+@export var initial_take: StringName = &""
+## Reprendre au début à la fin de la prise.
+@export var loop := false
+## Durée des fondus de pose, en secondes.
+@export var fade_duration := 0.5
+## Mesurer et corriger la hauteur des pieds (modèles non posés au sol).
+@export var auto_ground := false
 ## Nombre d'images échantillonnées pour la mise au sol.
 @export_range(4, 256) var ground_samples := 48
 ## Hauteur, au-dessus du point le plus bas au repos, sous laquelle un sommet
@@ -23,12 +40,14 @@ signal playing_changed(playing: bool)
 @export var foot_band := 0.15
 
 var height_rest := 0.0
-var height_first_frame := 0.0
 var ground_offset := 0.0
 
 var _model: Node3D
 var _player: AnimationPlayer
-var _anim: StringName = &""
+var _skeleton: Skeleton3D
+var _fade: PoseFade
+var _take: StringName = &""
+var _takes: Array[StringName] = []
 
 
 func _ready() -> void:
@@ -41,29 +60,60 @@ func _ready() -> void:
 		_model.name = "Model"
 		add_child(_model)
 	_player = _model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	_skeleton = _find_skeleton(_model)
 	if _player == null:
 		push_warning("[mannequin] aucun AnimationPlayer dans le modèle")
 	else:
-		_anim = animation_name
-		if _anim == &"" or not _player.has_animation(_anim):
-			var names := _player.get_animation_list()
-			_anim = StringName(names[0]) if names.size() > 0 else &""
-		if _anim != &"":
-			_player.get_animation(_anim).loop_mode = Animation.LOOP_LINEAR
-	_ground_model()
+		_collect_takes()
+		_player.animation_finished.connect(_on_animation_finished)
+	if _skeleton != null:
+		_fade = PoseFade.new()
+		_fade.name = "PoseFade"
+		_fade.duration = fade_duration
+		_skeleton.add_child(_fade)
+
+	_measure_and_ground()
+	var start := initial_take if _takes.has(initial_take) else (_takes[0] if not _takes.is_empty() else &"")
+	_take = start
 	# Démarrer en pause sur la première image.
-	stop_at_start()
+	_show_frame(0.0)
+	take_changed.emit(_take)
+
+
+## Noms des prises disponibles, dans l'ordre (modèle puis prises supplémentaires).
+func get_takes() -> Array[StringName]:
+	return _takes
+
+
+func get_take() -> StringName:
+	return _take
 
 
 func is_playing() -> bool:
 	return _player != null and _player.is_playing()
 
 
+func get_length() -> float:
+	if _player == null or _take == &"":
+		return 0.0
+	return _player.get_animation(_take).length
+
+
+func get_time() -> float:
+	if _player == null or _player.assigned_animation == &"":
+		return 0.0
+	return _player.current_animation_position
+
+
+## Lecture ; à la fin de la prise, reprise au début avec fondu.
 func play() -> void:
-	if _player == null or _anim == &"":
+	if _player == null or _take == &"":
 		return
-	_player.play(_anim)
-	playing_changed.emit(true)
+	if get_time() >= get_length() - 1e-3:
+		_fade_to(_take, 0.0, true)
+	else:
+		_player.play(_take)
+		playing_changed.emit(true)
 
 
 func pause() -> void:
@@ -80,46 +130,126 @@ func toggle() -> void:
 		play()
 
 
-## Placer l'animation sur sa première image, en pause.
-func stop_at_start() -> void:
-	if _player == null or _anim == &"":
+## Changer de prise : départ au début, état lecture/pause conservé, fondu de pose.
+func set_take(take: StringName) -> void:
+	if _player == null or not _takes.has(take) or take == _take:
 		return
-	_player.play(_anim)
-	_player.seek(0.0, true)
+	var was_playing := is_playing()
+	_take = take
+	_fade_to(take, 0.0, was_playing)
+	take_changed.emit(take)
+
+
+## Prise suivante (cyclique).
+func next_take() -> void:
+	if _takes.size() < 2:
+		return
+	set_take(_takes[(_takes.find(_take) + 1) % _takes.size()])
+
+
+## Placer la prise courante à l'instant `time`, en pause (captures).
+func seek(time: float) -> void:
+	_show_frame(clampf(time, 0.0, get_length()))
+
+
+func _fade_to(take: StringName, time: float, playing: bool) -> void:
+	if _fade != null:
+		_fade.duration = fade_duration
+		_fade.capture()
+	_player.play(take)
+	_player.seek(time, true)
+	if not playing:
+		_player.pause()
+	playing_changed.emit(playing)
+
+
+func _show_frame(time: float) -> void:
+	if _player == null or _take == &"":
+		return
+	_player.play(_take)
+	_player.seek(time, true)
 	_player.pause()
 	playing_changed.emit(false)
 
 
-## Mesurer la hauteur et calculer le décalage vertical qui pose les pieds au sol.
-func _ground_model() -> void:
-	var skeleton := _find_skeleton(_model)
+func _on_animation_finished(_name: StringName) -> void:
+	if loop:
+		_fade_to(_take, 0.0, true)
+	else:
+		# Arrêt sur la dernière image : l'AnimationPlayer garde la pose finale.
+		playing_changed.emit(false)
+
+
+## Réunir les animations du modèle et des prises supplémentaires dans la
+## bibliothèque par défaut de l'AnimationPlayer du modèle.
+func _collect_takes() -> void:
+	var library := _player.get_animation_library(&"")
+	if library == null:
+		library = AnimationLibrary.new()
+		_player.add_animation_library(&"", library)
+	for name in _player.get_animation_list():
+		_add_take(StringName(name))
+	for scene in extra_take_scenes:
+		if scene == null:
+			continue
+		var instance := scene.instantiate()
+		var other := instance.find_child("AnimationPlayer", true, false) as AnimationPlayer
+		if other == null:
+			push_warning("[mannequin] prise sans AnimationPlayer : %s" % scene.resource_path)
+		else:
+			for name in other.get_animation_list():
+				if _player.has_animation(name):
+					continue
+				library.add_animation(StringName(name), other.get_animation(name))
+				_add_take(StringName(name))
+		instance.free()
+	for take in _takes:
+		_player.get_animation(take).loop_mode = Animation.LOOP_NONE
+	var described: PackedStringArray = []
+	for take in _takes:
+		described.append("%s (%.2f s)" % [take, _player.get_animation(take).length])
+	print("[mannequin] prises : %s" % ", ".join(described))
+
+
+func _add_take(take: StringName) -> void:
+	if take == &"RESET" or _takes.has(take):
+		return
+	_takes.append(take)
+
+
+## Mesurer la hauteur ; avec `auto_ground`, poser les pieds sur y = 0.
+func _measure_and_ground() -> void:
 	var meshes := _find_skinned_meshes(_model)
-	if skeleton == null or meshes.is_empty():
-		# Repli sans squelette : AABB statique des maillages.
+	if _skeleton == null or meshes.is_empty():
 		var aabb := _static_aabb(_model)
 		height_rest = aabb.size.y
-		ground_offset = -aabb.position.y
-		_model.position.y = ground_offset
+		if auto_ground:
+			ground_offset = -aabb.position.y
+			_model.position.y = ground_offset
 		print("[mannequin] hauteur=%.3f m (AABB statique), décalage=%.3f m" % [height_rest, ground_offset])
 		return
 
 	var data := []
 	for mi in meshes:
-		data.append(_prepare_skin_data(mi, skeleton))
-
-	# Pose de repos : hauteur et sélection des sommets des pieds.
-	var rest_mats := _bind_matrices(skeleton, data, true)
+		data.append(_prepare_skin_data(mi, _skeleton))
+	var rest_mats := _bind_matrices(_skeleton, data, true)
 	var rest_box := AABB()
 	var first := true
 	for i in data.size():
-		var pts := _skin_points(data[i], rest_mats[i], null)
-		for p in pts:
+		for p in _skin_points(data[i], rest_mats[i], null):
 			if first:
 				rest_box = AABB(p, Vector3.ZERO)
 				first = false
 			else:
 				rest_box = rest_box.expand(p)
 	height_rest = rest_box.size.y
+	if not auto_ground:
+		print("[mannequin] hauteur=%.3f m (repos), pieds au repos y=%.3f m, sans recalage" % [
+			height_rest, rest_box.position.y])
+		_check_height()
+		return
+
+	# Échantillonnage de l'animation : minimum des pieds par image, médiane.
 	var foot_limit := rest_box.position.y + foot_band
 	for i in data.size():
 		var feet := PackedInt32Array()
@@ -128,37 +258,39 @@ func _ground_model() -> void:
 			if pts[v].y <= foot_limit:
 				feet.append(v)
 		data[i]["feet"] = feet
-
-	# Échantillonnage de l'animation : minimum des pieds par image.
 	var minima := PackedFloat32Array()
-	if _player != null and _anim != &"":
-		var length := _player.get_animation(_anim).length
-		_player.play(_anim)
+	if _player != null and _take_for_ground() != &"":
+		var anim := _take_for_ground()
+		var length := _player.get_animation(anim).length
+		_player.play(anim)
 		for s in ground_samples:
-			var t := length * float(s) / float(ground_samples)
-			_player.seek(t, true)
-			skeleton.force_update_all_bone_transforms()
-			var mats := _bind_matrices(skeleton, data, false)
+			_player.seek(length * float(s) / float(ground_samples), true)
+			_skeleton.force_update_all_bone_transforms()
+			var mats := _bind_matrices(_skeleton, data, false)
 			var lowest := INF
 			for i in data.size():
 				for p in _skin_points(data[i], mats[i], data[i]["feet"]):
 					lowest = minf(lowest, p.y)
 			minima.append(lowest)
-			if s == 0:
-				height_first_frame = _full_height(data, mats)
 		_player.seek(0.0, true)
 		_player.pause()
 	if minima.is_empty():
 		minima.append(rest_box.position.y)
-
 	var sorted := minima.duplicate()
 	sorted.sort()
 	var median: float = sorted[floori(sorted.size() / 2.0)]
 	ground_offset = -median
 	_model.position.y = ground_offset
-	print("[mannequin] hauteur=%.3f m (repos), %.3f m (image 0) ; min pieds par image : [%.3f, %.3f] m, médiane %.3f m ; décalage appliqué=%.3f m" % [
-		height_rest, height_first_frame, sorted[0], sorted[sorted.size() - 1], median, ground_offset
-	])
+	print("[mannequin] hauteur=%.3f m (repos) ; min pieds par image : [%.3f, %.3f] m, médiane %.3f m ; décalage appliqué=%.3f m" % [
+		height_rest, sorted[0], sorted[sorted.size() - 1], median, ground_offset])
+	_check_height()
+
+
+func _take_for_ground() -> StringName:
+	return _takes[0] if not _takes.is_empty() else &""
+
+
+func _check_height() -> void:
 	if height_rest < 1.2 or height_rest > 2.2:
 		push_warning("[mannequin] hauteur peu réaliste : %.2f m" % height_rest)
 
@@ -261,13 +393,3 @@ func _skin_points(d: Dictionary, mats: Array, subset: Variant) -> PackedVector3A
 				p += w * ((mats[bones[v * k + j]] as Transform3D) * src)
 		out[n] = to_local * p
 	return out
-
-
-func _full_height(data: Array, mats: Array) -> float:
-	var lo := INF
-	var hi := -INF
-	for i in data.size():
-		for p in _skin_points(data[i], mats[i], null):
-			lo = minf(lo, p.y)
-			hi = maxf(hi, p.y)
-	return hi - lo

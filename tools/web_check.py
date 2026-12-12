@@ -6,6 +6,7 @@ Usage :
                      [--cpu-throttle 4] [--mobile] [--screenshot capture.png]
                      [--json mesures.json] [--headless] [--timeout 180]
                      [--webgpu] [--executable /snap/bin/chromium] [--inline-workers]
+                     [--settle-on REGEX [--settle-timeout 60]] [--landscape]
 
 Mesures :
   - console complète (lignes « [gdgs] », « [perf] », « [xr] », erreurs,
@@ -27,6 +28,11 @@ Mesures :
     backend, « [perf] sort_bench_ms » = médiane des tris du worker (WebGL2)
     ou somme des passes GPU de tri (WebGPU avec ?gpuprof) ;
   - capture d'écran en fin de mesure ;
+  - --settle-on REGEX : après la mesure, attendre une ligne de console
+    correspondante (par exemple « flux_termine », fin du flux LOD
+    de la page PlayCanvas) avant la capture, au plus --settle-timeout s ;
+  - --landscape : avec --mobile, Pixel 7 tenu en paysage (largeur et hauteur
+    du viewport échangées) ;
   - --warmup-visit S : première visite de S secondes puis mesure à la
     seconde visite (service worker PWA déjà actif, comme un rechargement).
 
@@ -322,6 +328,12 @@ def run(args):
                 ctx_opts = {"viewport": dev["viewport"]}
             else:
                 ctx_opts = dict(p.devices["Pixel 7"])
+            if args.landscape:
+                vp = ctx_opts["viewport"]
+                ctx_opts["viewport"] = {"width": vp["height"], "height": vp["width"]}
+                if "screen" in ctx_opts:
+                    sc = ctx_opts["screen"]
+                    ctx_opts["screen"] = {"width": sc["height"], "height": sc["width"]}
         if args.ignore_https_errors:
             ctx_opts["ignore_https_errors"] = True
         context = browser.new_context(**ctx_opts)
@@ -396,6 +408,21 @@ def run(args):
                 pass
         result["memory"]["wasm_max_bytes"] = max_wasm or None
 
+        # Attente facultative d'une ligne de console (fin de chargement progressif) avant la capture.
+        if args.settle_on and not result["crashed"]:
+            pattern = re.compile(args.settle_on)
+            t_settle = time.monotonic()
+            settled = False
+            while time.monotonic() - t_settle < args.settle_timeout and not result["crashed"]:
+                if any(pattern.search(c["text"]) for c in result["console"]):
+                    settled = True
+                    break
+                page.wait_for_timeout(250)
+            result["events"]["settle"] = now() if settled else None
+            if not settled:
+                result["errors"].append({"t": now(), "text": f"--settle-on : « {args.settle_on} » non vu"
+                                                             f" en {args.settle_timeout:.0f} s"})
+
         if not result["crashed"]:
             try:
                 result["context"] = page.evaluate(PROBE_JS)
@@ -458,6 +485,11 @@ def main():
     parser.add_argument("--webgpu", action="store_true",
                         help="Chromium : activer WebGPU sous Linux (--enable-unsafe-webgpu --enable-features=Vulkan)")
     parser.add_argument("--executable", help="binaire du navigateur à lancer (ex. /snap/bin/chromium)")
+    parser.add_argument("--settle-on", metavar="REGEX",
+                        help="après la mesure, attendre une ligne de console correspondante avant la capture")
+    parser.add_argument("--settle-timeout", type=float, default=60.0,
+                        help="délai max d'attente de --settle-on (s)")
+    parser.add_argument("--landscape", action="store_true", help="avec --mobile : téléphone en paysage")
     parser.add_argument("--inline-workers", action="store_true",
                         help="workers blob: exécutés sur le fil principal (bridage CDP appliqué au tri)")
     args = parser.parse_args()

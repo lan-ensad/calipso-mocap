@@ -59,5 +59,48 @@
   ],
   "fov_vertical_deg": 75
  },
- "hauteur_camera_au_dessus_du_sol": 2.509
+ "hauteur_camera_au_dessus_du_sol": 2.509,
+ "moteurs": {
+  "repere": "Y vers le haut (glTF, Godot, PlayCanvas) ; monde = echelle × (R × brut + position)",
+  "rotation_deg": [
+   0,
+   0,
+   180
+  ],
+  "position": [
+   1.1761,
+   -6.0622,
+   1.1628
+  ],
+  "echelle": 0.5,
+  "echelle_note": "treillage en fer forgé 4,19 m (modèles courants 1,8–2,4 m) → 0,43–0,57 ; fleurs de capucine 0,09–0,16 m (5–6 cm) → 0,35–0,55 ; fleurs de lis orangé 0,20–0,25 m (9–13 cm) → 0,45–0,55 ; retenu 0,5 ± 0,1, faute d'objet normalisé (estimation la moins sûre des cinq) ; remplace l'estimation visuelle provisoire de 0,6",
+  "camera_auteur": {
+   "position": [
+    3.9977,
+    2.5086,
+    3.7414
+   ],
+   "cible": [
+    0.9553,
+    1.2426,
+    0.5015
+   ],
+   "fov_vertical_deg": 75
+  },
+  "lumiere": {
+   "elevation_deg": 60,
+   "azimut_deg": 100,
+   "force_ombre": 0.3,
+   "note": "ciel couvert : aucune ombre portée, feuillage éclairé surtout par le dessus ; direction choisie pour une ombre lisible depuis la caméra auteur"
+  },
+  "mannequin": {
+   "position": [
+    -1.08,
+    -0.015,
+    -0.09
+   ],
+   "yaw_deg": 57.5,
+   "note": "plate-bande de terre nue à gauche de l'image auteur, à 3,7 m de la caméra, libre sur ≈ 1,2 m de rayon"
+  }
+ }
 }

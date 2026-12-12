@@ -1,11 +1,11 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/instrumentation.gd" id="2_instr"]
-[ext_resource type="Script" path="res://addons/gdgs/runtime/nodes/gaussian_splat_node.gd" id="3_splat"]
-[ext_resource type="Resource" path="res://assets/decors/small-garden.sog" id="4_sog"]
+[ext_resource type="Script" path="res://scripts/decor_stage.gd" id="3_stage"]
 [ext_resource type="Script" path="res://scripts/mannequin.gd" id="5_mannequin"]
-[ext_resource type="PackedScene" path="res://assets/mannequins/CesiumMan.glb" id="6_cesium"]
+[ext_resource type="PackedScene" path="res://assets/mannequins/mpfb_trial1.glb" id="6_trial1"]
+[ext_resource type="PackedScene" path="res://assets/mannequins/mpfb_trial2.glb" id="6_trial2"]
 [ext_resource type="Script" path="res://scripts/orbit_camera.gd" id="7_camera"]
 [ext_resource type="Shader" path="res://shaders/shadow_catcher.gdshader" id="8_shadow"]
 [ext_resource type="Script" path="res://scripts/play_pause_button.gd" id="9_button"]
@@ -21,7 +21,7 @@ compositor_effects = Array[CompositorEffect]([SubResource("CompositorEffect_gdgs
 background_mode = 1
 background_color = Color(0.02, 0.02, 0.02, 1)
 ambient_light_source = 2
-ambient_light_color = Color(0.72, 0.8, 0.76, 1)
+ambient_light_color = Color(0.76, 0.77, 0.78, 1)
 ambient_light_energy = 0.5
 tonemap_mode = 0
 
@@ -35,30 +35,32 @@ shader_parameter/shadow_strength = 0.7
 shader_parameter/fade_radius = 3.5
 shader_parameter/fade_start = 0.6
 
+[sub_resource type="StyleBoxFlat" id="StyleBox_loading"]
+content_margin_left = 24.0
+content_margin_top = 16.0
+content_margin_right = 24.0
+content_margin_bottom = 16.0
+bg_color = Color(0, 0, 0, 0.6)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
 [node name="Main" type="Node3D"]
 script = ExtResource("1_main")
 
 [node name="Instrumentation" type="Node" parent="."]
 script = ExtResource("2_instr")
 
-[node name="Garden" type="Node3D" parent="."]
-transform = Transform3D(0.6, 0, 0, 0, 0.6, 0, 0, 0, 0.6, 0, 0, 0)
-
-[node name="Decor" type="VisualInstance3D" parent="Garden"]
-transform = Transform3D(-1, 0, 0, 0, -1, 0, 0, 0, 1, 0.930644, 1.051523, 0.0099)
-script = ExtResource("3_splat")
-gaussian = ExtResource("4_sog")
-
-[node name="AuthorCamera" type="Marker3D" parent="Garden"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.998, 2.509, 3.741)
-
-[node name="AuthorTarget" type="Marker3D" parent="Garden"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.955, 1.243, 0.502)
+[node name="Decor" type="Node3D" parent="."]
+script = ExtResource("3_stage")
 
 [node name="Mannequin" type="Node3D" parent="."]
 script = ExtResource("5_mannequin")
+extra_take_scenes = Array[PackedScene]([ExtResource("6_trial2")])
+initial_take = &"trial1"
 
-[node name="Model" parent="Mannequin" instance=ExtResource("6_cesium")]
+[node name="Model" parent="Mannequin" instance=ExtResource("6_trial1")]
 
 [node name="ShadowCatcher" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.003, 0)
@@ -73,20 +75,18 @@ light_color = Color(1, 0.98, 0.95, 1)
 light_energy = 0.6
 shadow_enabled = true
 shadow_blur = 2.0
-directional_shadow_max_distance = 20.0
+directional_shadow_max_distance = 25.0
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_main")
 compositor = SubResource("Compositor_gdgs")
 
-[node name="OrbitCamera" type="Camera3D" parent="." node_paths=PackedStringArray("author_camera", "author_target")]
-transform = Transform3D(0.728814, -0.187588, 0.658514, 0, 0.961739, 0.273966, -0.684712, -0.19967, 0.700929, 2.3988, 1.5054, 2.2446)
+[node name="OrbitCamera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 4)
 fov = 75.0
 near = 0.05
 far = 300.0
 script = ExtResource("7_camera")
-author_camera = NodePath("../Garden/AuthorCamera")
-author_target = NodePath("../Garden/AuthorTarget")
 
 [node name="UI" type="CanvasLayer" parent="."]
 
@@ -98,6 +98,53 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
+
+[node name="DecorBar" type="HBoxContainer" parent="UI/Root"]
+layout_mode = 1
+offset_left = 16.0
+offset_top = 16.0
+offset_right = 56.0
+offset_bottom = 64.0
+theme_override_constants/separation = 6
+
+[node name="Help" type="Label" parent="UI/Root"]
+layout_mode = 1
+offset_left = 16.0
+offset_top = 72.0
+offset_right = 900.0
+offset_bottom = 96.0
+theme_override_colors/font_color = Color(1, 1, 1, 0.85)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.8)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_font_sizes/font_size = 14
+text = "Clic gauche : orbiter · Clic droit : déplacer · Molette : zoomer · Espace : lecture/pause · C : vue auteur · 1–5 : décor · T : prise"
+
+[node name="AuthorView" type="Button" parent="UI/Root"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -196.0
+offset_top = 16.0
+offset_right = -16.0
+offset_bottom = 64.0
+grow_horizontal = 0
+focus_mode = 0
+text = "Vue auteur (C)"
+
+[node name="TakeBar" type="HBoxContainer" parent="UI/Root"]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = -76.0
+offset_right = 56.0
+offset_bottom = -28.0
+grow_vertical = 0
+theme_override_constants/separation = 6
 
 [node name="PlayPause" type="Button" parent="UI/Root"]
 custom_minimum_size = Vector2(96, 96)
@@ -115,51 +162,70 @@ grow_horizontal = 2
 grow_vertical = 0
 script = ExtResource("9_button")
 
-[node name="AuthorView" type="Button" parent="UI/Root"]
-custom_minimum_size = Vector2(0, 48)
+[node name="Time" type="Label" parent="UI/Root"]
 layout_mode = 1
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -196.0
-offset_top = 16.0
-offset_right = -16.0
-offset_bottom = 64.0
-grow_horizontal = 0
-focus_mode = 0
-theme_override_font_sizes/font_size = 18
-text = "Vue auteur (C)"
-
-[node name="Help" type="Label" parent="UI/Root"]
-layout_mode = 1
-offset_left = 16.0
-offset_top = 16.0
-offset_right = 900.0
-offset_bottom = 40.0
-theme_override_colors/font_color = Color(1, 1, 1, 0.85)
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -80.0
+offset_top = -152.0
+offset_right = 80.0
+offset_bottom = -128.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_colors/font_color = Color(1, 1, 1, 0.9)
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.8)
 theme_override_constants/shadow_offset_x = 1
 theme_override_constants/shadow_offset_y = 1
 theme_override_font_sizes/font_size = 15
-text = "Clic gauche : orbiter · Clic droit / molette appuyée : déplacer · Molette : zoomer · Espace : lecture/pause · C : vue auteur"
+text = "0,0 / 9,9 s"
+horizontal_alignment = 1
 
-[node name="Credit" type="Label" parent="UI/Root"]
+[node name="Credit" type="RichTextLabel" parent="UI/Root"]
 layout_mode = 1
 anchors_preset = 3
 anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -420.0
-offset_top = -34.0
+offset_left = -600.0
+offset_top = -60.0
 offset_right = -12.0
-offset_bottom = -10.0
+offset_bottom = -6.0
 grow_horizontal = 0
 grow_vertical = 0
-theme_override_colors/font_color = Color(1, 1, 1, 0.8)
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.8)
+theme_override_colors/default_color = Color(1, 1, 1, 0.85)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.85)
 theme_override_constants/shadow_offset_x = 1
 theme_override_constants/shadow_offset_y = 1
-theme_override_font_sizes/font_size = 14
-text = "Small Garden — SteveB (scbenoit), CC BY 4.0"
-horizontal_alignment = 2
+theme_override_font_sizes/normal_font_size = 12
+bbcode_enabled = true
+scroll_active = false
+text = ""
+
+[node name="Loading" type="PanelContainer" parent="UI/Root"]
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -320.0
+offset_top = -32.0
+offset_right = 320.0
+offset_bottom = 32.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBox_loading")
+
+[node name="Label" type="Label" parent="UI/Root/Loading"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "Chargement…"
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3

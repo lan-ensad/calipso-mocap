@@ -1,12 +1,13 @@
 {
   "name": "calipso-web",
   "private": true,
-  "version": "0.1.0",
-  "description": "Expérience web : mannequin animé dans un décor gaussian splatting (PlayCanvas)",
+  "version": "0.2.0",
+  "description": "Expérience web : mannequin MPFB animé (capture de mouvement CALIPSO) dans cinq décors gaussian splatting (PlayCanvas)",
   "type": "module",
   "scripts": {
     "vendor": "node scripts/vendor.mjs",
     "postinstall": "node scripts/vendor.mjs",
+    "sync-assets": "../tools/sync_web_assets.sh",
     "serve": "python3 ../tools/serve_web.py . --gzip"
   },
   "dependencies": {

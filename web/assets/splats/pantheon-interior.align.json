@@ -1,0 +1,106 @@
+{
+ "scene": "pantheon-interior",
+ "id": "dac6e508",
+ "titre": "The Pantheon Interior",
+ "auteur": "David Fletcher (artfletch)",
+ "licence": "CC BY 4.0",
+ "source": "https://superspl.at/scene/dac6e508",
+ "gaussiennes": 3999998,
+ "blender_root": {
+  "location": [
+   0.6836,
+   0.9641,
+   -0.746
+  ],
+  "rotation_euler_deg": [
+   0,
+   180,
+   0
+  ],
+  "scale": 1.0
+ },
+ "sol": {
+  "z_repere_tourne": 0.746,
+  "densite_pic": 5563,
+  "gaussiennes_colonne": 35281,
+  "rayon_colonne_m": 3.0,
+  "methode": "pic dense le plus bas sous l'origine (estimation, à affiner à l'œil)"
+ },
+ "origine": {
+  "methode": "zone dégagée (sol présent, 0,3-1,9 m libre) la plus proche du centre de l'emprise",
+  "decalage_depuis_centre_m": [
+   -0.374,
+   -0.68
+  ],
+  "obstacles_residuels": 0
+ },
+ "emprise_alignee_p2_p98": {
+  "min": [
+   -13.125,
+   -12.625,
+   -0.008
+  ],
+  "max": [
+   13.873,
+   13.985,
+   20.359
+  ]
+ },
+ "camera_auteur": {
+  "position": [
+   8.5272,
+   6.5356,
+   1.786
+  ],
+  "target": [
+   -6.279,
+   -1.2049,
+   11.3932
+  ],
+  "fov_vertical_deg": 100
+ },
+ "hauteur_camera_au_dessus_du_sol": 1.786,
+ "moteurs": {
+  "repere": "Y vers le haut (glTF, Godot, PlayCanvas) ; monde = echelle × (R × brut + position)",
+  "rotation_deg": [
+   0,
+   0,
+   180
+  ],
+  "position": [
+   0.6836,
+   -0.746,
+   -0.9641
+  ],
+  "echelle": 1.79,
+  "echelle_note": "diamètre intérieur de la rotonde (43,3 m) mesuré 24,15 m (cercles ajustés sur 5 tranches de 2 à 11 m, rayons 12,03–12,11 m) → 1,793 ; hauteur sol – bord de l'oculus (≈ 42,8 m) 23,80 m → 1,80 ; contrôle : sommet de la foule 0,95 m → 1,70 m ; retenu 1,79 ± 0,02",
+  "camera_auteur": {
+   "position": [
+    8.5272,
+    1.786,
+    -6.5356
+   ],
+   "cible": [
+    -6.279,
+    11.3932,
+    1.2049
+   ],
+   "fov_vertical_deg": 100
+  },
+  "lumiere": {
+   "elevation_deg": 80,
+   "azimut_deg": -143,
+   "force_ombre": 0.5,
+   "note": "seule source : l'oculus (ciel sans soleil direct, aucune tache solaire sur la coupole ni les murs) ; lumière quasi zénithale au centre de la rotonde, légère inclinaison vers la droite de la caméra auteur pour une ombre courte lisible"
+  },
+  "mannequin": {
+   "position": [
+    2.005,
+    0.025,
+    -1.557
+   ],
+   "yaw_deg": 127.4,
+   "note": "sous l'oculus, dans la zone centrale sans foule (cordon autour des grilles d'évacuation), seul sol dégagé ; vu de la caméra auteur, basse et tournée vers la coupole, le mannequin est petit (≈ 6 % de la hauteur d'image) et en partie masqué par la foule fantôme du premier plan"
+  }
+ }
+}

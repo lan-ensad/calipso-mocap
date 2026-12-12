@@ -42,6 +42,10 @@ tools/run_pose2sim.sh        # pose 2D, triangulation, filtrage, augmentation, O
 tools/retarget.sh trial1     # BVH Pose2Sim -> humain MPFB animé (assets/mannequins/mpfb_trial1.glb), idem trial2
 tools/convert_splats.sh      # scènes SOG -> SPZ (data/splats/*/<nom>.spz)
 tools/build_splat_libs.sh    # bibliothèques Blender + alignements (assets/splats/*.align.json)
+tools/align_to_engines.py    # section « moteurs » des alignements (Y vers le haut)
+tools/echelle/mesures.py     # mesures d'échelle des décors ; ecrire_alignements.py les reporte
+tools/sync_godot_assets.sh   # décors .sog, alignements, GLB -> godot/assets/
+tools/sync_web_assets.sh     # LOD en flux, alignements, GLB -> web/assets/
 ```
 
 Puis, dans `blender/integration.blend` : exécuter

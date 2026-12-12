@@ -8,11 +8,16 @@ class_name OrbitCamera
 ## Tactile : un doigt pour orbiter, deux doigts pour le pan, pincer pour zoomer.
 ## Pavé tactile : geste de pincement pour zoomer, défilement à deux doigts pour orbiter.
 ## Contraintes : distance bornée, caméra toujours au-dessus du sol (y = 0).
+##
+## Poses prédéfinies, renseignées par décor (configure()) :
+## - auteur : position et visée de la caméra de l'auteur du décor (superspl.at) ;
+## - défaut : position de l'auteur, regard vers le mannequin ;
+## - rapprochée : à 3 m du mannequin, du côté de la caméra auteur, à hauteur de buste.
 
 ## Cible de l'orbite.
 @export var target := Vector3(0.0, 0.9, 0.0)
 @export var min_distance := 0.6
-@export var max_distance := 30.0
+@export var max_distance := 40.0
 ## Hauteur minimale de la caméra au-dessus du sol.
 @export var min_height := 0.12
 ## Hauteur minimale de la cible (le pan ne l'enfonce pas sous le sol).
@@ -22,23 +27,31 @@ class_name OrbitCamera
 @export var orbit_speed := 0.006
 ## Facteur de zoom par cran de molette.
 @export var wheel_zoom_step := 1.12
+## Champ vertical maximal des vues tournées vers le mannequin (les caméras
+## d'auteur vont jusqu'à 100°, ce qui rapetisse le sujet).
+@export var focus_max_fov := 70.0
+## Hauteur du point visé sur le mannequin, au-dessus de ses pieds.
+@export var focus_height := 0.9
 
-@export_group("Caméra auteur")
-## Marqueurs de la caméra de l'auteur (superspl.at), placés dans le repère du
-## décor : la pose suit ainsi l'échelle appliquée au décor.
-@export var author_camera: Node3D
-@export var author_target: Node3D
-@export var author_fov := 75.0
-## Cible de la pose initiale (mannequin), vue depuis la position auteur.
-@export var default_target := Vector3(0.0, 0.9, 0.0)
+## Test de recouvrement de l'interface (position écran -> bool) : un toucher qui
+## commence sur un bouton ne pilote pas la caméra.
+var ui_hit_test: Callable
 
 var yaw := 0.0
 var pitch := 0.0
 var distance := 5.0
 
+var author_position := Vector3(0.0, 1.6, 4.0)
+var author_target := Vector3(0.0, 0.9, 0.0)
+var author_fov := 75.0
+## Position au sol du mannequin et direction de son regard (unitaire, horizontale).
+var subject_position := Vector3.ZERO
+var subject_forward := Vector3.BACK
+
 var _orbiting := false
 var _panning := false
 var _touches: Dictionary = {}  # index -> position
+var _ignored_touches: Dictionary = {}  # index -> true (toucher commencé sur l'interface)
 var _pinch_distance := 0.0
 var _pinch_center := Vector2.ZERO
 
@@ -47,23 +60,54 @@ func _ready() -> void:
 	go_to_default()
 
 
+## Renseigner les poses d'un décor (coordonnées monde).
+func configure(p_author_position: Vector3, p_author_target: Vector3, p_author_fov: float,
+		p_subject_position: Vector3, p_subject_yaw_deg: float) -> void:
+	author_position = p_author_position
+	author_target = p_author_target
+	author_fov = p_author_fov
+	subject_position = p_subject_position
+	subject_forward = Basis(Vector3.UP, deg_to_rad(p_subject_yaw_deg)) * Vector3.BACK
+
+
+func get_focus() -> Vector3:
+	return subject_position + Vector3.UP * focus_height
+
+
 ## Pose initiale : position de la caméra auteur, regard vers le mannequin.
 func go_to_default() -> void:
-	fov = author_fov
-	set_from_position(_author_position(), default_target)
+	fov = minf(author_fov, focus_max_fov)
+	set_from_position(author_position, get_focus())
 
 
-## Pose exacte de la caméra auteur.
+## Pose exacte de la caméra auteur. Le pivot d'orbite est placé sur l'axe de
+## visée, à la distance du mannequin (la cible de l'auteur peut être lointaine).
 func go_to_author() -> void:
 	fov = author_fov
-	var tgt := author_target.global_position if author_target != null else default_target
-	set_from_position(_author_position(), tgt)
+	var dir := author_target - author_position
+	if dir.length() < 1e-4:
+		dir = get_focus() - author_position
+	dir = dir.normalized()
+	var depth := clampf((get_focus() - author_position).dot(dir), min_distance, max_distance)
+	set_from_position(author_position, author_position + dir * depth)
 
 
-func _author_position() -> Vector3:
-	if author_camera != null:
-		return author_camera.global_position
-	return global_position
+## Vue rapprochée : à `dist` mètres du mannequin, du côté de la caméra auteur
+## (zone dégagée par construction : l'auteur a filmé depuis cette zone, alors
+## que le devant du mannequin peut être un mur). Caméra auteur trop proche :
+## repli sur l'axe du regard du mannequin.
+func go_to_close(dist := 3.0, height := 1.35) -> void:
+	fov = minf(author_fov, 55.0)
+	var side := author_position - subject_position
+	side.y = 0.0
+	var reach := side.length()
+	var dir := subject_forward
+	var d := dist
+	if reach > 0.5:
+		dir = side / reach
+		d = minf(dist, 0.8 * reach)
+	var pos := subject_position + dir * maxf(d, min_distance) + Vector3.UP * height
+	set_from_position(pos, get_focus())
 
 
 ## Définir l'orbite à partir d'une position et d'une cible.
@@ -158,8 +202,12 @@ func _on_mouse_button(event: InputEventMouseButton) -> void:
 
 func _on_touch(event: InputEventScreenTouch) -> void:
 	if event.pressed:
+		if ui_hit_test.is_valid() and bool(ui_hit_test.call(event.position)):
+			_ignored_touches[event.index] = true
+			return
 		_touches[event.index] = event.position
 	else:
+		_ignored_touches.erase(event.index)
 		_touches.erase(event.index)
 	_reset_pinch()
 

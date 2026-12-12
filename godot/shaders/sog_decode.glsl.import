@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://blrxgexpgpmpj"
+path="res://.godot/imported/sog_decode.glsl-e013ae16bfc8895436fdb64e734caf29.res"
+
+[deps]
+
+source_file="res://shaders/sog_decode.glsl"
+dest_files=["res://.godot/imported/sog_decode.glsl-e013ae16bfc8895436fdb64e734caf29.res"]
+
+[params]
+

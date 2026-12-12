@@ -1,0 +1,106 @@
+{
+ "scene": "apartment-07",
+ "id": "e0c6defe",
+ "titre": "Apartment_07_Spirula Studio",
+ "auteur": "Goce Milanoski (milanoski)",
+ "licence": "CC BY 4.0",
+ "source": "https://superspl.at/scene/e0c6defe",
+ "gaussiennes": 4993222,
+ "blender_root": {
+  "location": [
+   -6.408,
+   4.2585,
+   -3.6586
+  ],
+  "rotation_euler_deg": [
+   0,
+   180,
+   0
+  ],
+  "scale": 1.0
+ },
+ "sol": {
+  "z_repere_tourne": 3.6586,
+  "densite_pic": 2349,
+  "gaussiennes_colonne": 41057,
+  "rayon_colonne_m": 1.5,
+  "methode": "pic dense le plus bas sous l'origine (estimation, à affiner à l'œil)"
+ },
+ "origine": {
+  "methode": "zone dégagée (sol présent, 0,3-1,9 m libre) la plus proche du centre de l'emprise",
+  "decalage_depuis_centre_m": [
+   0.106,
+   -0.152
+  ],
+  "obstacles_residuels": 0
+ },
+ "emprise_alignee_p2_p98": {
+  "min": [
+   -5.375,
+   -4.375,
+   -0.242
+  ],
+  "max": [
+   5.164,
+   4.68,
+   2.67
+  ]
+ },
+ "camera_auteur": {
+  "position": [
+   -2.8729,
+   1.758,
+   1.1032
+  ],
+  "target": [
+   -1.9423,
+   -1.5779,
+   1.029
+  ],
+  "fov_vertical_deg": 90
+ },
+ "hauteur_camera_au_dessus_du_sol": 1.103,
+ "moteurs": {
+  "repere": "Y vers le haut (glTF, Godot, PlayCanvas) ; monde = echelle × (R × brut + position)",
+  "rotation_deg": [
+   0,
+   0,
+   180
+  ],
+  "position": [
+   -6.408,
+   -3.6586,
+   -4.2585
+  ],
+  "echelle": 1.0,
+  "echelle_note": "table 0,755 m (0,75) → 0,99 ; plan de travail 0,945 m (0,90–0,92) → 0,96 ; assise du canapé 0,445 m (0,43) → 0,97 ; passage de porte 1,98 × 0,74 m (2,00–2,10) → 1,01–1,06 ; scène déjà métrique (rendu d'architecte probable) ; retenu 1,0 ± 0,03",
+  "camera_auteur": {
+   "position": [
+    -2.8729,
+    1.1032,
+    -1.758
+   ],
+   "cible": [
+    -1.9423,
+    1.029,
+    1.5779
+   ],
+   "fov_vertical_deg": 90
+  },
+  "lumiere": {
+   "elevation_deg": 55,
+   "azimut_deg": 140,
+   "force_ombre": 0.25,
+   "note": "lumière diffuse : grandes baies voilées derrière le canapé (+Z) et corniches lumineuses ; ombrage du mobilier presque uniforme (|k|/k0 ≈ 0,1), pas de direction marquée ; azimut choisi à l'arrière gauche de la caméra auteur pour éclairer la face du mannequin, ombre faible portée derrière lui vers la droite"
+  },
+  "mannequin": {
+   "position": [
+    -2.3,
+    -0.025,
+    -0.35
+   ],
+   "yaw_deg": -157.9,
+   "note": "sol libre entre l'îlot de cuisine, les chaises de salle à manger et la table basse, à 1,5 m devant la caméra auteur, en plein cadre ; libre sur ≈ 0,7 m de rayon, table basse comprise (aucun disque libre de 1,5 m dans le champ)"
+  }
+ }
+}

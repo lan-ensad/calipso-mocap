@@ -59,5 +59,48 @@
   ],
   "fov_vertical_deg": 86
  },
- "hauteur_camera_au_dessus_du_sol": 2.688
+ "hauteur_camera_au_dessus_du_sol": 2.688,
+ "moteurs": {
+  "repere": "Y vers le haut (glTF, Godot, PlayCanvas) ; monde = echelle × (R × brut + position)",
+  "rotation_deg": [
+   0,
+   0,
+   180
+  ],
+  "position": [
+   -1.3086,
+   -0.7264,
+   1.7546
+  ],
+  "echelle": 1.15,
+  "echelle_note": "main droite du colosse de Constantin (MC 786, 166 cm) mesurée 1,40 m → 1,19 ; rois barbares du portique du fond (MC 773, 315 cm) 2,73 et 2,70 m → 1,16 ; dalles de provinces de l'Hadrianeum (≈ 2 m) ≈ 1,80 m → 1,11 ; tête du colosse (scu 757, 260 cm) 2,44 m → 1,07, en retrait (hauteur publiée ambiguë : 2,60 m au musée, 2,97 m ailleurs) ; retenu 1,15 ± 0,05 (médiane des cinq références)",
+  "camera_auteur": {
+   "position": [
+    -5.8221,
+    2.6885,
+    -2.8411
+   ],
+   "cible": [
+    39.4046,
+    14.9146,
+    60.7991
+   ],
+   "fov_vertical_deg": 86
+  },
+  "lumiere": {
+   "elevation_deg": 60,
+   "azimut_deg": -90,
+   "force_ombre": 0.35,
+   "note": "cour entièrement à l'ombre : aucune ombre portée au sol ni sur les murs, ciel clair au-dessus ; l'ombrage des fragments et des reliefs indique une lumière zénithale venue de l'ouverture de la cour ; azimut choisi à droite de la caméra auteur pour une ombre courte et lisible vers la gauche, force faible (ciel diffus)"
+  },
+  "mannequin": {
+   "position": [
+    -1.022,
+    -0.045,
+    2.479
+   ],
+   "yaw_deg": -135.4,
+   "note": "centre du médaillon du dallage en X (cercle ajusté sur le bord du disque blanc, R ≈ 0,88 m, recoupé par le barycentre du disque et le croisement des axes des bandes), dégagé sur plus de 7 m, à 8,1 m de la caméra auteur, en bas à gauche du centre de l'image ; sol local légèrement sous y = 0"
+  }
+ }
 }

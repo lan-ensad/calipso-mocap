@@ -11,14 +11,25 @@ class_name Instrumentation
 ##   --<clé>=<valeur>      option libre, lue par get_option() ;
 ##   --<drapeau>           option booléenne, lue par has_flag().
 ##
+## Attente d'un état prêt : tant que hold() est actif (chargement d'un décor),
+## ni capture ni arrêt programmé ; les compteurs (images avant capture, délai
+## avant arrêt, fenêtre de mesure) repartent de zéro à release().
+##
 ## Toutes les `perf_interval` secondes, une ligne est écrite sur stdout :
-##   [perf] fps=<n> backend=<nom> renderer=<rendering_method>
+##   [perf] fps=<n> ms_max=<ms> backend=<nom> renderer=<rendering_method>
+##          vram_mb=<Mo> ram_mb=<Mo> <contexte>
+## (durées mesurées à l'horloge murale ; vram = mémoire suivie par le
+## RenderingDevice, tampons de transfert compris ; ram = voir get_ram_mb() ;
+## contexte : texte libre, voir `context`).
 
 const SELECTOR_PATH := "res://addons/gdgs/runtime/render/backend/gaussian_backend_selector.gd"
 const DEFAULT_SHOT_FRAMES := 120
 
 ## Période d'affichage de la ligne [perf], en secondes.
 @export var perf_interval := 2.0
+
+## Texte ajouté à chaque ligne [perf] (décor, prise...).
+var context := ""
 
 var _options: Dictionary = {}
 var _perf_frames := 0
@@ -29,6 +40,9 @@ var _shot_frames := DEFAULT_SHOT_FRAMES
 var _shot_pending := false
 var _elapsed := 0.0
 var _quit_after := 0.0
+var _held := false
+var _last_tick := 0
+var _perf_max := 0.0
 
 
 func _init() -> void:
@@ -57,23 +71,49 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	_frame_count += 1
+	# Durée d'image à l'horloge murale (le delta de Godot est plafonné).
+	var now := Time.get_ticks_usec()
+	var dt := delta if _last_tick == 0 else (now - _last_tick) / 1000000.0
+	_last_tick = now
 	_perf_frames += 1
-	_perf_time += delta
+	_perf_time += dt
+	_perf_max = maxf(_perf_max, dt)
 	if _perf_time >= perf_interval:
 		var fps := float(_perf_frames) / _perf_time
-		print("[perf] fps=%d backend=%s renderer=%s" % [
-			roundi(fps), get_backend_name(), get_renderer_name()
+		print("[perf] fps=%d ms_max=%.1f backend=%s renderer=%s vram_mb=%.0f ram_mb=%.0f%s%s" % [
+			roundi(fps), _perf_max * 1000.0, get_backend_name(), get_renderer_name(),
+			Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0,
+			get_ram_mb(),
+			" " if not context.is_empty() else "", context,
 		])
 		_perf_frames = 0
 		_perf_time = 0.0
-	_elapsed += delta
+		_perf_max = 0.0
+	if _held:
+		return
+	_frame_count += 1
+	_elapsed += dt
 	if _shot_pending and _frame_count >= _shot_frames:
 		_shot_pending = false
 		_capture_and_quit()
 	elif _quit_after > 0.0 and _elapsed >= _quit_after and not _shot_pending:
 		print("[info] arrêt après %.1f s (%d images)" % [_elapsed, _frame_count])
 		get_tree().quit()
+
+
+## Suspendre capture et arrêt programmé (chargement en cours).
+func hold() -> void:
+	_held = true
+
+
+## Reprendre : compteurs de capture, d'arrêt et de mesure remis à zéro.
+func release() -> void:
+	_held = false
+	_frame_count = 0
+	_elapsed = 0.0
+	_perf_frames = 0
+	_perf_time = 0.0
+	_perf_max = 0.0
 
 
 ## Valeur d'une option `--clé=valeur`, ou `default` si absente.
@@ -84,6 +124,23 @@ func get_option(key: String, default: Variant = null) -> Variant:
 ## Présence d'une option, avec ou sans valeur.
 func has_flag(key: String) -> bool:
 	return _options.has(key)
+
+
+## Mémoire vive en Mo : mémoire statique du moteur (builds de débogage), sinon
+## (export release, où elle n'est pas suivie) mémoire résidente lue dans /proc.
+func get_ram_mb() -> float:
+	var static_mb := OS.get_static_memory_usage() / 1048576.0
+	if static_mb > 0.0:
+		return static_mb
+	# Fichier de taille nulle pour le système : lecture en flux, pas get_file_as_string().
+	var file := FileAccess.open("/proc/self/status", FileAccess.READ)
+	if file == null:
+		return 0.0
+	var status := file.get_buffer(16384).get_string_from_utf8()
+	for line in status.split("\n"):
+		if line.begins_with("VmRSS:"):
+			return float(line.split(":")[1].strip_edges().split(" ")[0]) / 1024.0
+	return 0.0
 
 
 ## Nom du renderer effectif (forward_plus, mobile, gl_compatibility).

@@ -23,6 +23,9 @@ web/assets-test/
 # Godot
 .godot/
 godot/build/
+# Décors regroupés (.sog, 59 à 75 Mo) : régénérés par tools/sync_godot_assets.sh
+godot/assets/decors/*.sog
+!godot/assets/decors/small-garden.sog
 
 # Blender
 *.blend1

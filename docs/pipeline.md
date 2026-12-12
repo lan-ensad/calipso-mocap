@@ -30,8 +30,8 @@ flowchart LR
 | 4 | Mannequin | MPFB (MakeHuman pour Blender) | humain par défaut (1,66 m), squelette `game_engine` (53 os), matériau gris de mannequin | dans le script de retargeting | fait |
 | 5 | Retargeting | Blender 5.3, sans interface | `.bvh` → action sur le squelette MPFB → `assets/mannequins/*.glb` | `tools/retarget.sh` | `trial1` et `trial2` faits ([planche 1](img/retarget_trial1_planche.png), [planche 2](img/retarget_trial2_planche.png)) |
 | 6 | Décors | splat-transform, Blender | SOG → SPZ ; sol, origine, caméra auteur → `assets/splats/*.align.json` | `tools/convert_splats.sh`, `tools/build_splat_libs.sh` | fait (5 décors) |
-| 7 | Application de bureau | Godot 4.8 + addon GDGS | décor + GLB + interface → `godot/` | `godot/scenes/main.tscn` | scène de test faite (CesiumMan) ; mannequin MPFB à intégrer |
-| 8 | Expérience web | PlayCanvas 2.24.4 (moteur seul, sans bundler) | décor SOG + GLB → `web/` | `web/index.html`, `web/src/main.js` | prototype fait et mesuré ([sonde PlayCanvas](tests/sonde-web-playcanvas/README.md)) ; mannequin MPFB à intégrer |
+| 7 | Application de bureau | Godot 4.8 + addon GDGS | décor + GLB + interface → `godot/` | `godot/scenes/main.tscn`, `tools/sync_godot_assets.sh` | fait : 5 décors × 2 prises, export Linux 363 Mo ([planche](img/godot_5_decors.jpg)) |
+| 8 | Expérience web | PlayCanvas 2.24.4 (moteur seul, sans bundler) | décor SOG + GLB → `web/` | `web/src/main.js`, `tools/sync_web_assets.sh` | fait : 5 décors (LOD en flux) × 2 prises, 576 Mo, workflow Pages prêt ([planche](img/web_5_decors.jpg), [sonde](tests/sonde-web-playcanvas/README.md)) |
 | 9 | VR | WebXR (web) ; OpenXR / APK Quest-Pico (Godot) | – | – | à faire |
 
 ## Conventions
@@ -46,11 +46,16 @@ flowchart LR
 - **Sol** : y = 0. Côté mocap, origine de la calibration Qualisys au sol ; côté
   décor, plan estimé dans le nuage de gaussiennes (pic de densité le plus bas
   sous une zone dégagée).
-- **Origine** : zone dégagée du décor (sol présent, rien entre 0,3 et 1,9 m),
-  où le mannequin danse presque sur place.
+- **Mannequin** : posé sur une zone dégagée et lisible depuis la caméra auteur
+  (`moteurs.mannequin` : position monde, y = sol local mesuré, et orientation
+  vers la caméra) ; il danse presque sur place.
 - **Échelle des décors** : les reconstructions ne sont pas métriques. Facteur
-  estimé à l'œil d'après la végétation et la hauteur de la caméra auteur
-  (Small Garden : 0,6, à valider).
+  mesuré sur des objets de taille connue ([étude](tests/echelle-decors/README.md)) :
+  Capitole 1,15 (main, roi barbare et tête du colosse de Constantin), Panthéon
+  1,79 (diamètre de 43,3 m), salle de lecture 0,445 (tables, assises),
+  appartement 1,0 (table, porte), jardin 0,5 (treillage, fleurs, ± 20 %).
+  Formule commune : `monde = echelle × (Rz(180°) × brut + position)`
+  (`assets/splats/*.align.json`, section `moteurs`).
 
 ## Choix principaux
 
@@ -82,7 +87,7 @@ flowchart LR
 | GDGS revendique l'extension `.glb` (splats glTF) | import du mannequin forcé en `importer="scene"` |
 | GDGS recentre les gaussiennes à l'import | origine du décor recalculée (barycentre réappliqué) |
 | GDGS ne compile pas dans l'export web (pas de RenderingDevice) | correctif d'une ligne ([patch](tests/sonde-web-godot/gdgs-web-selector.patch)) |
-| Décor importé par GDGS : 340 Mo | blob Zstd d'un seul tenant : 77 Mo |
+| Décor importé par GDGS : 340 Mo (690 k), 2,4 Go (5 M) | Godot bureau : `.sog` d'origine embarqué, décodé au chargement par un shader de calcul (72 Mo pour 5 M) ; sonde web : blob Zstd (77 Mo pour 690 k) |
 | Threads web sur GitHub Pages (en-têtes COOP/COEP impossibles) | service worker + gabarit HTML corrigé |
 | Pose2Sim ouvre un éditeur manuel bloquant | `run_pose_editor = false` dans `Config.toml` |
 | MPFB sans opérateurs hors interface | API interne `HumanService` |

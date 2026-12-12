@@ -1,0 +1,106 @@
+{
+ "scene": "small-garden",
+ "id": "108dd868",
+ "titre": "Small Garden",
+ "auteur": "SteveB (scbenoit)",
+ "licence": "CC BY 4.0",
+ "source": "https://superspl.at/scene/108dd868",
+ "gaussiennes": 689694,
+ "blender_root": {
+  "location": [
+   1.1761,
+   -1.1628,
+   -6.0622
+  ],
+  "rotation_euler_deg": [
+   0,
+   180,
+   0
+  ],
+  "scale": 1.0
+ },
+ "sol": {
+  "z_repere_tourne": 6.0622,
+  "densite_pic": 620,
+  "gaussiennes_colonne": 25184,
+  "rayon_colonne_m": 1.5,
+  "methode": "pic dense le plus bas sous l'origine (estimation, à affiner à l'œil)"
+ },
+ "origine": {
+  "methode": "zone dégagée (sol présent, 0,3-1,9 m libre) la plus proche du centre de l'emprise",
+  "decalage_depuis_centre_m": [
+   -0.886,
+   -0.146
+  ],
+  "obstacles_residuels": 0
+ },
+ "emprise_alignee_p2_p98": {
+  "min": [
+   -2.125,
+   -4.375,
+   -0.03
+  ],
+  "max": [
+   3.896,
+   4.666,
+   3.219
+  ]
+ },
+ "camera_auteur": {
+  "position": [
+   3.9977,
+   -3.7414,
+   2.5086
+  ],
+  "target": [
+   0.9553,
+   -0.5015,
+   1.2426
+  ],
+  "fov_vertical_deg": 75
+ },
+ "hauteur_camera_au_dessus_du_sol": 2.509,
+ "moteurs": {
+  "repere": "Y vers le haut (glTF, Godot, PlayCanvas) ; monde = echelle × (R × brut + position)",
+  "rotation_deg": [
+   0,
+   0,
+   180
+  ],
+  "position": [
+   1.1761,
+   -6.0622,
+   1.1628
+  ],
+  "echelle": 0.5,
+  "echelle_note": "treillage en fer forgé 4,19 m (modèles courants 1,8–2,4 m) → 0,43–0,57 ; fleurs de capucine 0,09–0,16 m (5–6 cm) → 0,35–0,55 ; fleurs de lis orangé 0,20–0,25 m (9–13 cm) → 0,45–0,55 ; retenu 0,5 ± 0,1, faute d'objet normalisé (estimation la moins sûre des cinq) ; remplace l'estimation visuelle provisoire de 0,6",
+  "camera_auteur": {
+   "position": [
+    3.9977,
+    2.5086,
+    3.7414
+   ],
+   "cible": [
+    0.9553,
+    1.2426,
+    0.5015
+   ],
+   "fov_vertical_deg": 75
+  },
+  "lumiere": {
+   "elevation_deg": 60,
+   "azimut_deg": 100,
+   "force_ombre": 0.3,
+   "note": "ciel couvert : aucune ombre portée, feuillage éclairé surtout par le dessus ; direction choisie pour une ombre lisible depuis la caméra auteur"
+  },
+  "mannequin": {
+   "position": [
+    -1.08,
+    -0.015,
+    -0.09
+   ],
+   "yaw_deg": 57.5,
+   "note": "plate-bande de terre nue à gauche de l'image auteur, à 3,7 m de la caméra, libre sur ≈ 1,2 m de rayon"
+  }
+ }
+}

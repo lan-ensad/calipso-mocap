@@ -1,0 +1,106 @@
+{
+ "scene": "reading-room",
+ "id": "9d370db9",
+ "titre": "Reading Room (No Lidar, Only Photos)",
+ "auteur": "Ethan (ethan3111)",
+ "licence": "CC BY 4.0",
+ "source": "https://superspl.at/scene/9d370db9",
+ "gaussiennes": 5722544,
+ "blender_root": {
+  "location": [
+   2.0957,
+   -3.1501,
+   2.369
+  ],
+  "rotation_euler_deg": [
+   0,
+   180,
+   0
+  ],
+  "scale": 1.0
+ },
+ "sol": {
+  "z_repere_tourne": -2.369,
+  "densite_pic": 7208,
+  "gaussiennes_colonne": 53992,
+  "rayon_colonne_m": 3.0,
+  "methode": "pic dense le plus bas sous l'origine (estimation, à affiner à l'œil)"
+ },
+ "origine": {
+  "methode": "zone dégagée (sol présent, 0,3-1,9 m libre) la plus proche du centre de l'emprise",
+  "decalage_depuis_centre_m": [
+   -0.395,
+   0.026
+  ],
+  "obstacles_residuels": 0
+ },
+ "emprise_alignee_p2_p98": {
+  "min": [
+   -10.125,
+   -9.625,
+   -0.039
+  ],
+  "max": [
+   10.916,
+   9.574,
+   6.307
+  ]
+ },
+ "camera_auteur": {
+  "position": [
+   1.6373,
+   3.1057,
+   4.125
+  ],
+  "target": [
+   4.5154,
+   -9.0491,
+   1.9142
+  ],
+  "fov_vertical_deg": 75
+ },
+ "hauteur_camera_au_dessus_du_sol": 4.125,
+ "moteurs": {
+  "repere": "Y vers le haut (glTF, Godot, PlayCanvas) ; monde = echelle × (R × brut + position)",
+  "rotation_deg": [
+   0,
+   0,
+   180
+  ],
+  "position": [
+   2.0957,
+   2.369,
+   3.1501
+  ],
+  "echelle": 0.445,
+  "echelle_note": "tables mesurées 1,650 et 1,665 m (réel 0,74 ± 0,02 m) → 0,448 et 0,444 ; assises de chaise 1,01 m (0,45 ± 0,02 m) → 0,445 ; contrôle : plafond 6,27 m → 2,79 m ; retenu 0,445 ± 0,015",
+  "camera_auteur": {
+   "position": [
+    1.6373,
+    4.125,
+    -3.1057
+   ],
+   "cible": [
+    4.5154,
+    1.9142,
+    9.0491
+   ],
+   "fov_vertical_deg": 75
+  },
+  "lumiere": {
+   "elevation_deg": 65,
+   "azimut_deg": 170,
+   "force_ombre": 0.4,
+   "note": "éclairage intérieur : corniches lumineuses et suspensions au plafond, baie vitrée côté +X ; l'ombrage du mobilier indique une lumière surtout zénithale (élévation ≈ 75°), sans azimut marqué ; azimut choisi côté caméra auteur pour éclairer la face du mannequin (la baie le mettrait à contre-jour), ombre courte derrière lui ; ombres douces"
+  },
+  "mannequin": {
+   "position": [
+    2.15,
+    0.015,
+    0.65
+   ],
+   "yaw_deg": -145.0,
+   "note": "sol dégagé à gauche de la table proche (premier plan gauche de l'image auteur), à 2,5 m de la caméra ; libre sur ≈ 0,7 m de rayon seulement : pièce meublée, aucun disque libre de 1,5 m dans le champ"
+  }
+ }
+}

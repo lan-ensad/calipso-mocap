@@ -3,10 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Mannequin animé (capture de mouvement) dans un décor en gaussian splatting, rendu avec PlayCanvas (WebGPU / WebGL2, WebXR).">
-<title>Mannequin au jardin — PlayCanvas</title>
+<meta name="description" content="Mannequin animé par capture de mouvement (CALIPSO, Université Paris 8) dans cinq décors en gaussian splatting, rendu avec PlayCanvas (WebGPU / WebGL2, WebXR).">
+<meta name="theme-color" content="#050505">
+<title>Mannequin en mouvement — décors gaussian splatting</title>
 <!-- Résolution des imports « playcanvas » (moteur et scripts ESM fournis avec lui) vers lib/,
-     copié depuis node_modules par scripts/vendor.mjs. -->
+     copié depuis node_modules par scripts/vendor.mjs et versionné. -->
 <script type="importmap">
 {
   "imports": {
@@ -18,56 +19,138 @@
 <link rel="modulepreload" href="./lib/playcanvas/playcanvas.min.mjs">
 <link rel="icon" href="data:,">
 <style>
+  :root {
+    --fond: rgba(0, 0, 0, 0.55);
+    --bord: rgba(255, 255, 255, 0.8);
+    --actif: rgba(255, 255, 255, 0.92);
+    --haut: calc(10px + env(safe-area-inset-top));
+    --bas: calc(12px + env(safe-area-inset-bottom));
+  }
   html, body {
     margin: 0; height: 100%; overflow: hidden; background: #050505; color: #fff;
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     touch-action: none; -webkit-user-select: none; user-select: none;
   }
   canvas#app { display: block; width: 100%; height: 100%; outline: none; }
-  button { font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-  #play {
-    position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom));
-    transform: translateX(-50%); width: 68px; height: 68px; padding: 0;
-    border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.85);
-    background: rgba(0, 0, 0, 0.45); color: #fff; display: grid; place-items: center;
+  button, select { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
+  button { cursor: pointer; }
+  .pastille {
+    min-height: 44px; box-sizing: border-box; border-radius: 22px; border: 2px solid var(--bord);
+    background: var(--fond); color: #fff; font-size: 15px; padding: 0 14px;
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
   }
-  #play svg { width: 28px; height: 28px; fill: currentColor; }
-  #play:active { background: rgba(255, 255, 255, 0.25); }
-  #vr {
-    position: fixed; top: calc(12px + env(safe-area-inset-top)); right: 12px;
-    padding: 10px 16px; border-radius: 22px; border: 2px solid rgba(255, 255, 255, 0.85);
-    background: rgba(0, 0, 0, 0.5); color: #fff; font-size: 15px;
+  .pastille:focus-visible, #play:focus-visible { outline: 3px solid #7cc4ff; outline-offset: 2px; }
+
+  /* Barre du haut : décor, prise, caméra, VR ; retour à la ligne sur écran étroit. */
+  #barre {
+    position: fixed; left: calc(8px + env(safe-area-inset-left)); right: calc(8px + env(safe-area-inset-right));
+    top: var(--haut); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; pointer-events: none;
   }
+  #barre > * { pointer-events: auto; }
+  #decor {
+    /* 16 px : pas de zoom automatique de Safari iOS au focus. */
+    font-size: 16px; max-width: 46vw; padding-right: 30px; -webkit-appearance: none; appearance: none;
+    background-image: linear-gradient(45deg, transparent 50%, #fff 50%), linear-gradient(135deg, #fff 50%, transparent 50%);
+    background-position: right 15px center, right 10px center; background-size: 5px 5px; background-repeat: no-repeat;
+    background-color: var(--fond);
+  }
+  #decor option { color: #000; background: #fff; }
+  #prises { display: flex; border-radius: 22px; overflow: hidden; border: 2px solid var(--bord); background: var(--fond); }
+  #prises button {
+    min-height: 40px; border: 0; background: transparent; color: #fff; padding: 0 12px; font-size: 15px;
+  }
+  #prises button[aria-pressed="true"] { background: var(--actif); color: #000; }
+  #cam, #vr { display: inline-flex; align-items: center; gap: 6px; }
+  #cam svg { width: 20px; height: 20px; fill: currentColor; }
+  #vr { margin-left: auto; }
   #vr[hidden] { display: none; }
-  #credits {
-    position: fixed; right: 8px; bottom: calc(4px + env(safe-area-inset-bottom));
-    max-width: calc(50% - 50px); text-align: right;
-    font-size: 11px; line-height: 1.35; color: rgba(255, 255, 255, 0.8); text-shadow: 0 0 3px #000;
+
+  /* Lecture / pause et anneau d'avancement de la prise. */
+  #lecture {
+    position: fixed; left: 50%; bottom: var(--bas); transform: translateX(-50%);
+    width: 72px; height: 72px;
   }
-  #credits a { color: inherit; }
+  #anneau { position: absolute; inset: 0; transform: rotate(-90deg); pointer-events: none; }
+  #anneau circle { fill: none; stroke-width: 3; }
+  #anneau .piste { stroke: rgba(255, 255, 255, 0.25); }
+  #anneau .avance { stroke: #fff; stroke-linecap: round; }
+  #play {
+    position: absolute; inset: 5px; padding: 0; border-radius: 50%; border: 0;
+    background: var(--fond); color: #fff; display: grid; place-items: center;
+  }
+  #play svg { width: 26px; height: 26px; fill: currentColor; }
+  #play:active { background: rgba(255, 255, 255, 0.25); }
+
+  /* Crédits de part et d'autre du bouton de lecture : décor actif à gauche, le reste à droite. */
+  .credits {
+    position: fixed; bottom: calc(4px + env(safe-area-inset-bottom)); max-width: calc(50% - 52px);
+    font-size: 11px; line-height: 1.35; color: rgba(255, 255, 255, 0.85); text-shadow: 0 0 3px #000, 0 0 2px #000;
+  }
+  .credits a { color: inherit; }
+  #credits-decor { left: calc(8px + env(safe-area-inset-left)); }
+  #credits { right: calc(8px + env(safe-area-inset-right)); text-align: right; }
   #hud {
-    position: fixed; left: 8px; top: calc(8px + env(safe-area-inset-top)); pointer-events: none;
-    font-size: 11px; line-height: 1.35; font-family: Menlo, Consolas, "DejaVu Sans Mono", monospace; color: rgba(255, 255, 255, 0.75);
-    text-shadow: 0 0 3px #000; white-space: pre;
+    position: fixed; left: calc(8px + env(safe-area-inset-left)); bottom: calc(64px + env(safe-area-inset-bottom));
+    max-width: calc(50% - 52px); pointer-events: none; overflow: hidden;
+    font-size: 11px; line-height: 1.35; font-family: Menlo, Consolas, "DejaVu Sans Mono", monospace;
+    color: rgba(255, 255, 255, 0.8); text-shadow: 0 0 3px #000; white-space: pre;
   }
   #status {
     position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
-    padding: 10px 16px; border-radius: 8px; background: rgba(0, 0, 0, 0.6);
-    font-size: 15px; pointer-events: none; text-align: center; max-width: 80%;
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 18px; border-radius: 10px; background: rgba(0, 0, 0, 0.65);
+    font-size: 15px; pointer-events: none; text-align: left; max-width: 80%;
   }
-  #status[hidden] { display: none; }
+  #status[hidden], #affinage[hidden] { display: none; }
+  .roue {
+    flex: none; width: 22px; height: 22px; border-radius: 50%;
+    border: 3px solid rgba(255, 255, 255, 0.25); border-top-color: #fff; animation: tour 0.9s linear infinite;
+  }
+  #status.erreur .roue { display: none; }
+  @keyframes tour { to { transform: rotate(360deg); } }
+  #affinage {
+    position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    display: flex; align-items: center; gap: 8px; padding: 4px 10px; border-radius: 12px;
+    background: rgba(0, 0, 0, 0.45); font-size: 12px; pointer-events: none; white-space: nowrap;
+  }
+  #affinage .roue { width: 12px; height: 12px; border-width: 2px; }
+  .masque { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   body.noui .ui { display: none !important; }
+  /* Téléphone en paysage (peu de hauteur) : barre et bouton plus compacts. */
+  @media (max-height: 480px) {
+    #lecture { width: 60px; height: 60px; }
+    #affinage { bottom: calc(80px + env(safe-area-inset-bottom)); }
+  }
+  @media (prefers-reduced-motion: reduce) { .roue { animation-duration: 3s; } }
 </style>
 </head>
 <body>
-<canvas id="app"></canvas>
-<div id="status" class="ui">Chargement…</div>
+<canvas id="app" aria-label="Scène 3D : faire glisser pour tourner autour du mannequin, pincer ou molette pour zoomer"></canvas>
+<div id="barre" class="ui">
+  <label class="masque" for="decor">Décor</label>
+  <select id="decor" class="pastille" title="Décor (touches 1 à 5)"></select>
+  <div id="prises" role="group" aria-label="Prise de mouvement" title="Prise (touche T)"></div>
+  <button id="cam" class="pastille" type="button" title="Caméra : mannequin ou vue de l'auteur du décor (touche C)">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 7.2 6H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3.2L15 4H9zm3 4.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zm0 2a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"/></svg>
+    <span id="cam-texte">Auteur</span>
+  </button>
+  <button id="vr" class="pastille" type="button" hidden title="Casque : gâchette = lecture / pause, poignée = changer de prise">VR</button>
+</div>
+<div id="status" class="ui" role="status" aria-live="polite"><span class="roue" aria-hidden="true"></span><span id="status-texte">Chargement…</span></div>
+<div id="affinage" class="ui" hidden><span class="roue" aria-hidden="true"></span><span>Affinage du décor</span></div>
+<div id="lecture" class="ui">
+  <svg id="anneau" viewBox="0 0 72 72" aria-hidden="true">
+    <circle class="piste" cx="36" cy="36" r="34"/>
+    <circle class="avance" id="avance" cx="36" cy="36" r="34" stroke-dasharray="213.6" stroke-dashoffset="213.6"/>
+  </svg>
+  <button id="play" type="button" aria-label="Lecture" title="Lecture / pause (Espace)">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path id="play-icon" d="M7 4v16l13-8z"/></svg>
+  </button>
+</div>
 <div id="hud" class="ui"></div>
-<button id="vr" class="ui" type="button" hidden title="Casque : gâchette = lecture / pause">Entrer en VR</button>
-<button id="play" class="ui" type="button" aria-label="Lecture" title="Lecture / pause (Espace)">
-  <svg viewBox="0 0 24 24" aria-hidden="true"><path id="play-icon" d="M7 4v16l13-8z"/></svg>
-</button>
-<div id="credits" class="ui"></div>
+<div id="credits-decor" class="credits ui"></div>
+<div id="credits" class="credits ui"></div>
+<noscript><p style="padding:2em">Cette page exige JavaScript et WebGL2 ou WebGPU.</p></noscript>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>
