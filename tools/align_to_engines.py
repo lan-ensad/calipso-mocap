@@ -1,29 +1,29 @@
 #!/usr/bin/env python3
-"""Ajouter aux fichiers d'alignement des décors une section « moteurs » (Y vers le haut).
+"""Add a "moteurs" (engines) section (Y up) to the scene alignment files.
 
-Usage : tools/align_to_engines.py [assets/splats/<nom>.align.json ...]
-        (sans argument : tous les fichiers de assets/splats/)
+Usage: tools/align_to_engines.py [assets/splats/<name>.align.json ...]
+       (no argument: every file in assets/splats/)
 
-Entrée : section « blender_root » et « camera_auteur » produites par
-tools/blender/build_splat_lib.py (repère Blender, Z vers le haut, après la
-rotation de 180° qui ramène les données 3DGS dans le repère du visualiseur).
+Input: "blender_root" and "camera_auteur" sections produced by
+tools/blender/build_splat_lib.py (Blender frame, Z up, after the
+180° rotation that brings the 3DGS data into the viewer frame).
 
-Sortie, section « moteurs » (repère glTF / Godot / PlayCanvas, Y vers le haut) :
-  rotation_deg   rotation à appliquer aux données brutes (convention 3DGS, Y vers
-                 le bas) : 180° autour de Z = repère du visualiseur superspl.at ;
-  position       décalage appliqué après rotation : sol à y = 0, origine sur la
-                 zone dégagée ;
-  echelle        facteur appliqué au décor ET à la caméra auteur (parent commun),
-                 le mannequin restant à l'échelle 1 ; les reconstructions ne sont
-                 pas métriques ;
-  echelle_note   justification de l'échelle (mesure d'un objet de taille connue) ;
-  camera_auteur  position et cible avant mise à l'échelle, FOV vertical.
+Output, "moteurs" section (glTF / Godot / PlayCanvas frame, Y up):
+  rotation_deg   rotation to apply to the raw data (3DGS convention, Y
+                 down): 180° about Z = superspl.at viewer frame;
+  position       offset applied after the rotation: floor at y = 0, origin on
+                 the clear area;
+  echelle        factor applied to the scene AND to the author camera (common
+                 parent), the mannequin staying at scale 1; the reconstructions
+                 are not metric;
+  echelle_note   justification of the scale (measurement of an object of known size);
+  camera_auteur  position and target before scaling, vertical FOV.
 
-Formule : monde = echelle × (R × brut + position).
-Passage Blender → Y vers le haut : (x, y, z) → (x, z, −y).
-Seuls « repere », « rotation_deg », « position » et « camera_auteur » sont
-recalculés ; les autres champs déjà présents (echelle, echelle_note, lumiere,
-mannequin…, écrits par tools/echelle/ecrire_alignements.py) sont conservés.
+Formula: world = echelle × (R × raw + position).
+Blender → Y-up conversion: (x, y, z) → (x, z, −y).
+Only "repere", "rotation_deg", "position" and "camera_auteur" are
+recomputed; the other existing fields (echelle, echelle_note, lumiere,
+mannequin…, written by tools/echelle/ecrire_alignements.py) are kept.
 """
 import json
 import pathlib
@@ -56,7 +56,7 @@ def main(paths):
                 "fov_vertical_deg": cam["fov_vertical_deg"],
             },
         }
-        # Conserver les champs mesurés ou saisis (lumière, mannequin…)
+        # Keep the measured or hand-entered fields (light, mannequin…)
         d["moteurs"] = {**old, **{k: v for k, v in new.items() if k not in ("echelle", "echelle_note") or k not in old}}
         p.write_text(json.dumps(d, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         m = d["moteurs"]

@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Direction dominante de la lumière figée dans un décor, par régression de l'ombrage.
+"""Dominant direction of the light baked into a scene, by regression of the shading.
 
-Usage : tools/echelle/lumiere.py <nom> xmin xmax ymin ymax zmin zmax [vx vy vz]
+Usage: tools/echelle/lumiere.py <name> xmin xmax ymin ymax zmin zmax [vx vy vz]
 
-Principe : sur des gaussiennes plates (disques) d'une zone de matériau
-homogène, la luminance diffuse suit approximativement L = k0 + k·n
-(harmonique sphérique d'ordre 1 de l'éclairement). Le vecteur k donne la
-direction d'où vient l'essentiel de la lumière, le rapport |k|/k0 son
-caractère directionnel (0 : ciel couvert uniforme ; > 0,5 : lumière marquée).
-Les normales sont orientées vers le point de vue (vx, vy, vz), par défaut la
-caméra auteur, côté observé des surfaces.
+Principle: on flat gaussians (disks) of an area of homogeneous
+material, the diffuse luminance roughly follows L = k0 + k·n
+(order-1 spherical harmonic of the irradiance). The vector k gives the
+direction most of the light comes from, the ratio |k|/k0 its
+directionality (0: uniform overcast sky; > 0.5: pronounced light).
+The normals are oriented toward the viewpoint (vx, vy, vz), by default the
+author camera, i.e. the observed side of the surfaces.
 
-Conventions de sortie (repère monde, Y vers le haut) : azimut 0 = lumière
-venant de +Z, 90 = venant de +X ; élévation au-dessus de l'horizon.
-Les comparaisons utilisent les médianes de luminance par paquet d'orientation,
-moins sensibles aux variations d'albédo que la moyenne.
+Output conventions (world frame, Y up): azimuth 0 = light
+coming from +Z, 90 = coming from +X; elevation above the horizon.
+The comparisons use the median luminances per orientation bin,
+less sensitive to albedo variations than the mean.
 """
 import sys
 
@@ -38,7 +38,7 @@ def fit(name, box, view=None, flat_max=0.35, quiet=False):
     n *= np.sign((n * v).sum(1))[:, None]
     rgb = s["rgb"][sel]
     lum = 0.2126 * rgb[:, 0] + 0.7152 * rgb[:, 1] + 0.0722 * rgb[:, 2]
-    # Médiane de luminance par cellule d'orientation (grille sur la sphère), puis moindres carrés.
+    # Median luminance per orientation cell (grid on the sphere), then least squares.
     el = np.degrees(np.arcsin(np.clip(n[:, 1], -1, 1)))
     az = np.degrees(np.arctan2(n[:, 0], n[:, 2]))
     cells = (np.floor((el + 90) / 15).astype(int) * 100 + np.floor((az + 180) / 30).astype(int))

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Construction des bibliothèques Blender des scènes splat (une par scène) :
-#   blender/splats/<nom>.blend    collection SPLAT_<nom>, hors Git (volumineux)
-#   assets/splats/<nom>.align.json alignement retenu, versionné
-# Prérequis : tools/convert_splats.sh. Blender 5.3+ (import SPZ natif).
-# Usage : tools/build_splat_libs.sh [nom ...]   (toutes les scènes par défaut)
+# Build the Blender libraries of the splat scenes (one per scene):
+#   blender/splats/<name>.blend    collection SPLAT_<name>, outside Git (large)
+#   assets/splats/<name>.align.json selected alignment, versioned
+# Requirements: tools/convert_splats.sh. Blender 5.3+ (native SPZ import).
+# Usage: tools/build_splat_libs.sh [name ...]   (all scenes by default)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

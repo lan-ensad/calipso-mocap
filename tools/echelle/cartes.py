@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Cartes vues de dessus d'un décor aligné (échelle 1), pour repérer les objets à mesurer.
+"""Top-view maps of an aligned scene (scale 1), to locate the objects to measure.
 
-Usage : tools/echelle/cartes.py <nom> <sortie.png> [cellule_m] [xmin xmax zmin zmax]
+Usage: tools/echelle/cartes.py <name> <output.png> [cell_m] [xmin xmax zmin zmax]
 
-Trois panneaux, repère monde (Y vers le haut), vue depuis +Y (x à droite,
-z vers le bas de l'image) :
-  1. couleur du sol (gaussiennes à moins de 15 cm du sol) ;
-  2. couleur de la gaussienne la plus haute entre 0,15 m et 2,5 m (mobilier) ;
-  3. hauteur maximale (gaussiennes opaques), en mètres.
-La caméra auteur est marquée d'un triangle orienté vers sa cible, l'origine
-d'une croix.
+Three panels, world frame (Y up), viewed from +Y (x to the right,
+z toward the bottom of the image):
+  1. floor color (gaussians less than 15 cm from the floor);
+  2. color of the highest gaussian between 0.15 m and 2.5 m (furniture);
+  3. maximum height (opaque gaussians), in meters.
+The author camera is marked by a triangle pointing at its target, the origin
+by a cross.
 """
 import sys
 
@@ -22,13 +22,13 @@ import sog
 
 
 def top_color(p, rgb, sel, xs, zs, key):
-    """Couleur, par cellule, de la gaussienne de clé maximale parmi la sélection."""
+    """Color, per cell, of the gaussian with the maximum key within the selection."""
     p, rgb, key = p[sel], rgb[sel], key[sel]
     ix = np.digitize(p[:, 0], xs) - 1
     iz = np.digitize(p[:, 2], zs) - 1
     ok = (ix >= 0) & (ix < len(xs) - 1) & (iz >= 0) & (iz < len(zs) - 1)
     ix, iz, rgb, key = ix[ok], iz[ok], rgb[ok], key[ok]
-    order = np.argsort(key)  # le dernier écrit l'emporte : clé maximale
+    order = np.argsort(key)  # the last write wins: maximum key
     img = np.ones((len(zs) - 1, len(xs) - 1, 3), dtype=np.float32)
     img[iz[order], ix[order]] = rgb[order]
     return img

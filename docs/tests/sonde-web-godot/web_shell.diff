@@ -1,12 +1,12 @@
 175c175,182
 < 			// There's a chance that installing the service worker would fix the issue
 ---
-> 			// Correctif (gabarit Godot 4.8 modifié) : attendre l'activation du
-> 			// service worker avant de recharger. Sans cette attente, le
-> 			// rechargement part avant l'activation, la page rechargée n'est pas
-> 			// contrôlée, donc pas isolée, et la seconde passe s'arrête sur
-> 			// « Service worker already exists » (constaté sans COOP/COEP,
-> 			// comme sur GitHub Pages). Un seul rechargement par session.
+> 			// Fix (modified Godot 4.8 template): wait for the service worker
+> 			// to activate before reloading. Without this wait, the reload
+> 			// fires before activation, the reloaded page is not controlled,
+> 			// hence not isolated, and the second pass stops on
+> 			// "Service worker already exists" (observed without COOP/COEP,
+> 			// as on GitHub Pages). A single reload per session.
 > 			const reloadKey = 'godot-coi-reload';
 > 			const alreadyReloaded = sessionStorage.getItem(reloadKey) === '1';
 178c185
@@ -20,7 +20,7 @@
 ---
 > 					return registration != null ? registration : engine.installServiceWorker();
 > 				}).then(() => navigator.serviceWorker.ready),
-> 				// getRegistration() peut rester bloqué : plafonner l'attente.
+> 				// getRegistration() can hang: cap the wait.
 185c192
 < 					setTimeout(() => resolve(), 2000);
 ---

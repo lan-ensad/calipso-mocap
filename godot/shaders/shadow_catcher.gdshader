@@ -1,15 +1,15 @@
-// Attrapeur d'ombre : plan invisible qui n'affiche que les ombres reçues.
+// Shadow catcher: invisible plane that only displays the shadows it receives.
 //
-// Deux stratégies selon le renderer, vérifiées sur Forward+, Mobile et
-// Compatibility :
-// - Forward+ / Mobile : fusion alpha, couleur noire, opacité écrite dans
-//   light() à partir de l'atténuation (ombre) de la lumière.
-// - Compatibility : ALPHA n'est pas modifiable dans light() ; recours à une
-//   fusion multiplicative (1 hors ombre, 1 - force dans l'ombre).
-//   La fusion multiplicative est exclue sur Mobile, dont le tampon de couleur
-//   est stocké avec un multiplicateur de luminance (assombrissement global).
+// Two strategies depending on the renderer, checked on Forward+, Mobile and
+// Compatibility:
+// - Forward+ / Mobile: alpha blending, black color, opacity written in
+//   light() from the light attenuation (shadow).
+// - Compatibility: ALPHA cannot be modified in light(); fall back to
+//   multiplicative blending (1 outside the shadow, 1 - strength inside the shadow).
+//   Multiplicative blending is ruled out on Mobile, whose color buffer
+//   is stored with a luminance multiplier (global darkening).
 //
-// Pas d'écriture de profondeur : le décor splat reste visible sous le plan.
+// No depth write: the splat decor stays visible under the plane.
 
 shader_type spatial;
 
@@ -19,11 +19,11 @@ render_mode blend_mul, depth_draw_never, cull_back, specular_disabled, ambient_l
 render_mode blend_mix, depth_draw_never, cull_back, specular_disabled, fog_disabled;
 #endif
 
-// Opacité maximale de l'ombre (0 = invisible, 1 = noir).
+// Maximum shadow opacity (0 = invisible, 1 = black).
 uniform float shadow_strength : hint_range(0.0, 1.0) = 0.6;
-// Rayon (en mètres, repère local) au-delà duquel l'ombre disparaît.
+// Radius (in meters, local frame) beyond which the shadow disappears.
 uniform float fade_radius = 3.0;
-// Fraction du rayon à partir de laquelle le fondu commence.
+// Fraction of the radius at which the fade starts.
 uniform float fade_start : hint_range(0.0, 1.0) = 0.6;
 
 varying vec2 local_xz;

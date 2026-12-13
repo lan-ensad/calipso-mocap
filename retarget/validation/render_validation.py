@@ -1,11 +1,11 @@
-"""Rendus de validation du retargeting (Workbench, rapide), à lancer sur un .blend produit.
+"""Retargeting validation renders (Workbench, fast), to run on a produced .blend.
 
-blender -b <trial1.blend> --python render_validation.py -- <dossier_sortie> [images...]
+blender -b <trial1.blend> --python render_validation.py -- <output_dir> [frames...]
 
-Produit :
-  planche/<f>_face.png, planche/<f>_profil.png  rendus orthographiques 2 m x 2 m
-  planche/joints.json                          articulations source (monde) pour la surimpression
-  gros_plans/<f>_<zone>.png                    gros plans de déformation
+Outputs:
+  planche/<f>_face.png, planche/<f>_profil.png  2 m x 2 m orthographic renders
+  planche/joints.json                          source joints (world) for the overlay
+  gros_plans/<f>_<zone>.png                    deformation close-ups
 """
 import json
 import math
@@ -17,15 +17,37 @@ from mathutils import Vector
 
 argv = sys.argv[sys.argv.index("--") + 1:]
 OUT = argv[0]
-FRAMES = [int(x) for x in argv[1:]] or [0, 35, 70, 106, 141, 177, 212, 248]
-CLOSE_FRAMES = [106, 177]
 
 sc = bpy.context.scene
+DERNIERE = sc.frame_end
+# Frames of the sheet, and frames of the close-ups (six zones each, plus isolated views).
+# CALIPSO by default; other takes: own frames (saut) or spread over the duration.
+PLANCHE = [0, 35, 70, 106, 141, 177, 212, 248]
+GROS = [106, 177]
+ISOLES = [(102, "poignet_g"), (202, "poignet_d"), (0, "mains"), (141, "coude_d"), (248, "corps"), (248, "genou_d")]
+if sc.name == "saut":  # rest, countermovement, takeoff, apex, landing, absorption, recovery, end
+    PLANCHE = [0, 144, 184, 203, 224, 264, 312, 434]
+    GROS = [144, 203]
+    ISOLES = [(0, "mains"), (184, "corps"), (224, "corps"), (264, "hanche_d"), (264, "corps"), (264, "genou_d")]
+elif sc.name == "waack":  # arms, support, descent, knee and hand on the ground, rise, fast arms, end
+    PLANCHE = [49, 386, 480, 820, 862, 935, 1150, 1620]
+    GROS = [386, 1150]
+    ISOLES = [(0, "mains"), (862, "corps"), (862, "genou_d"), (935, "corps"), (935, "hanche_d"), (1150, "poignet_d")]
+elif DERNIERE != 248:
+    PLANCHE = [round(i * DERNIERE / 7) for i in range(8)]
+    GROS = [PLANCHE[2], PLANCHE[5]]
+    ISOLES = [(0, "mains"), (PLANCHE[1], "poignet_g"), (PLANCHE[3], "poignet_d"), (PLANCHE[4], "coude_d"),
+              (DERNIERE, "corps"), (DERNIERE, "genou_d")]
+FRAMES = [int(x) for x in argv[1:]] or PLANCHE
+
 src = next(o for o in bpy.data.objects if o.name.startswith("SRC_"))
 rig = bpy.data.objects["mannequin_rig"]
 human = bpy.data.objects["mannequin"]
 src.hide_render = True
 rig.hide_render = True
+for ob in bpy.data.objects:  # workfile helpers (ground, camera, sun) excluded from rendering
+    if any(c.name == "reperes" for c in ob.users_collection):
+        ob.hide_render = True
 
 sc.render.engine = "BLENDER_WORKBENCH"
 sh = sc.display.shading
@@ -39,7 +61,7 @@ sc.world.color = (0.9, 0.9, 0.9) if sc.world else None
 sc.display.render_aa = "8"
 sc.render.image_settings.file_format = "PNG"
 
-# Sol visible (plan gris clair) pour juger le contact.
+# Visible ground (light grey plane) to judge the contact.
 me = bpy.data.meshes.new("sol")
 me.from_pydata([(-3, -3, 0), (3, -3, 0), (3, 3, 0), (-3, 3, 0)], [], [(0, 1, 2, 3)])
 sol = bpy.data.objects.new("sol", me)
@@ -63,16 +85,16 @@ def render(path):
     bpy.ops.render.render(write_still=True)
 
 
-# --- Planche orthographique : face (caméra côté +Y, le sujet regarde +Y) et profil gauche.
+# --- Orthographic sheet: front (camera on the +Y side, the subject faces +Y) and left profile.
 os.makedirs(os.path.join(OUT, "planche"), exist_ok=True)
 cam.data.type = "ORTHO"
 cam.data.ortho_scale = 2.0
 cam.data.clip_end = 100
 sc.render.resolution_x = sc.render.resolution_y = 400
-sol.hide_render = True  # la planche montre le sol par un trait, comme la planche de référence
+sol.hide_render = True  # the sheet shows the ground as a line, like the reference sheet
 joints = {}
 bones = [pb.name for pb in src.pose.bones]
-# Face : caméra du côté vers lequel regarde le sujet (moyenne de l'axe avant du bassin MPFB).
+# Front: camera on the side the subject faces (mean of the forward axis of the MPFB pelvis).
 fy = 0.0
 for f in FRAMES:
     sc.frame_set(f)
@@ -93,7 +115,7 @@ for f in FRAMES:
 with open(os.path.join(OUT, "planche", "joints.json"), "w") as fh:
     json.dump({"frames": joints, "right_axes": right_axes}, fh)
 
-# --- Gros plans de déformation (perspective).
+# --- Deformation close-ups (perspective).
 os.makedirs(os.path.join(OUT, "gros_plans"), exist_ok=True)
 cam.data.type = "PERSP"
 cam.data.lens = 50
@@ -106,9 +128,9 @@ def wpos(b):
 
 
 def frame_axes():
-    """Avant et gauche du bassin MPFB à l'image courante."""
+    """Forward and left of the MPFB pelvis at the current frame."""
     m = rig.matrix_world @ rig.pose.bones["pelvis"].matrix
-    fwd = m.to_3x3() @ Vector((0, 0, 1))  # axe Z de l'os pelvis : vers l'avant au repos
+    fwd = m.to_3x3() @ Vector((0, 0, 1))  # Z axis of the pelvis bone: forward at rest
     fwd.z = 0
     if fwd.length < 1e-6:
         fwd = Vector((0, 1, 0))
@@ -125,14 +147,14 @@ ZONES = {
     "poignet_g": ("hand_l", 0.4, (0.8, 0.8, 0.2)),
     "poignet_d": ("hand_r", 0.4, (0.8, -0.8, 0.2)),
     "hanche_g": ("thigh_l", 0.7, (1.0, 0.5, 0.1)),
+    "hanche_d": ("thigh_r", 0.7, (1.0, -0.5, 0.1)),
     "genou_g": ("calf_l", 0.6, (1.0, 0.5, 0.1)),
     "genou_d": ("calf_r", 0.6, (1.0, -0.5, 0.1)),
     "mains": ("pelvis", 1.3, (1.0, 0.0, 0.15)),
     "corps": ("pelvis", 2.2, (1.0, 0.7, 0.3)),
 }
-CLOSE = [(f, z) for f in (106, 177) for z in ("epaule_g", "epaule_d", "coude_g", "poignet_g", "hanche_g", "genou_g")]
-CLOSE += [(102, "poignet_g"), (202, "poignet_d"), (0, "mains"), (141, "coude_d"), (248, "corps"), (248, "genou_d")]
-for f, zone in CLOSE:
+CLOSE = [(f, z) for f in GROS for z in ("epaule_g", "epaule_d", "coude_g", "poignet_g", "hanche_g", "genou_g")]
+for f, zone in CLOSE + ISOLES:
     sc.frame_set(f)
     fwd, left = frame_axes()
     bone, dist, (kf, kl, kz) = ZONES[zone]

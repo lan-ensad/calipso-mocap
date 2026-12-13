@@ -82,7 +82,7 @@ device = 'auto' # 'auto', 'CPU', 'CUDA', 'MPS', 'ROCM'
 backend = 'auto' # 'auto', 'openvino', 'onnxruntime', 'opencv'
 
 display_detection = false
-run_pose_editor = false # éditeur manuel des points 2D (Pose2Sim ≥ 0.10.5x), désactivé pour un traitement non interactif
+run_pose_editor = false # manual 2D point editor (Pose2Sim ≥ 0.10.5x), disabled for non-interactive processing
 overwrite_pose = true # set to false if you don't want to recalculate pose estimation when it has already been done
 save_video = 'to_video' # 'to_video' or 'to_images', 'none', or ['to_video', 'to_images']
 output_format = 'openpose' # 'openpose', 'mmpose', 'deeplabcut', 'none' or a list of them # /!\ only 'openpose' is supported for now

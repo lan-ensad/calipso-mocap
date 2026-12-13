@@ -1,18 +1,20 @@
 extends RefCounted
 class_name DecorConfig
 
-## Réglages d'un décor, lus à l'exécution dans assets/decors/<id>.align.json
-## (copie de assets/splats/<id>.align.json par tools/sync_godot_assets.sh).
+## Decor settings, read at runtime from assets/decors/<id>.align.json
+## (copy of assets/splats/<id>.align.json made by tools/sync_godot_assets.sh).
 ##
-## Section `moteurs` (Y vers le haut) :
-##   monde = echelle × (R × brut + position), R = rotation_deg (Euler, degrés) ;
-##   camera_auteur {position, cible, fov_vertical_deg} : repère aligné, avant
-##   mise à l'échelle ;
-##   lumiere {elevation_deg, azimut_deg, force_ombre} : azimut 0 = lumière
-##   venant de +Z, 90 = venant de +X ;
-##   mannequin {position (monde, [x, 0, z]), yaw_deg} : le mannequin regarde +Z
-##   à yaw 0.
-## Tout champ absent prend une valeur par défaut (voir DEFAULT_*).
+## `moteurs` section (Y up):
+##   world = echelle × (R × raw + position), R = rotation_deg (Euler, degrees);
+##   camera_auteur {position, cible, fov_vertical_deg}: aligned frame, before
+##   scaling;
+##   lumiere {elevation_deg, azimut_deg, force_ombre}: azimuth 0 = light
+##   coming from +Z, 90 = coming from +X; optional: directe (linear RGB of the
+##   direct source) and environnement (decor panorama, ambient light of the
+##   mannequin), measured by tools/echelle/eclairage.py;
+##   mannequin {position (world, [x, 0, z]), yaw_deg}: the mannequin faces +Z
+##   at yaw 0.
+## Any missing field takes a default value (see DEFAULT_*).
 
 const DEFAULT_ROTATION_DEG := Vector3(0.0, 0.0, 180.0)
 const DEFAULT_LIGHT_ELEVATION := 55.0
@@ -41,16 +43,22 @@ var author_fov := DEFAULT_FOV
 var light_elevation := DEFAULT_LIGHT_ELEVATION
 var light_azimuth := DEFAULT_LIGHT_AZIMUTH
 var shadow_strength := DEFAULT_SHADOW_STRENGTH
+## Measured direct source (linear RGB); negative = not measured, fixed lighting.
+var direct_light := Vector3(-1.0, -1.0, -1.0)
+## Decor panorama seen from the mannequin, or empty string.
+var environment_path := ""
+## Intensity represented by the white of this panorama.
+var environment_gain := 1.0
 
 var mannequin_position := Vector3.ZERO
 var mannequin_yaw := 0.0
 
-## Champs absents du JSON (valeur par défaut appliquée), pour le journal.
+## Fields missing from the JSON (default value applied), for the log.
 var defaulted: PackedStringArray = []
 
 
-## Lire la configuration du décor `decor_id` dans `directory`.
-## Renvoie null si le fichier est absent ou illisible.
+## Read the configuration of decor `decor_id` from `directory`.
+## Returns null if the file is missing or unreadable.
 static func from_file(directory: String, decor_id: String, display_label := "") -> DecorConfig:
 	var path := directory.path_join(decor_id + ".align.json")
 	if not FileAccess.file_exists(path):
@@ -64,11 +72,11 @@ static func from_file(directory: String, decor_id: String, display_label := "") 
 	config.id = decor_id
 	config.label = display_label if not display_label.is_empty() else decor_id
 	config.splat_path = directory.path_join(decor_id + ".sog")
-	config._parse(data)
+	config._parse(data, directory)
 	return config
 
 
-func _parse(data: Dictionary) -> void:
+func _parse(data: Dictionary, directory: String) -> void:
 	title = str(data.get("titre", id))
 	author = str(data.get("auteur", ""))
 	license = str(data.get("licence", ""))
@@ -93,27 +101,37 @@ func _parse(data: Dictionary) -> void:
 	light_azimuth = _num(light, "azimut_deg", DEFAULT_LIGHT_AZIMUTH, "moteurs.lumiere.azimut_deg")
 	shadow_strength = clampf(_num(light, "force_ombre", DEFAULT_SHADOW_STRENGTH, "moteurs.lumiere.force_ombre"), 0.0, 1.0)
 
+	if light.has("directe"):
+		direct_light = _vec3(light, "directe", direct_light, "moteurs.lumiere.directe")
+	if light.has("environnement"):
+		environment_path = directory.path_join(str(light["environnement"]))
+		environment_gain = _num(light, "environnement_gain", 1.0, "moteurs.lumiere.environnement_gain")
+
 	var body := _dict(engines, "mannequin")
-	# Garder y : sol local mesuré sous le mannequin (quelques cm), comme la version web
+	# Keep y: local ground measured under the mannequin (a few cm), like the web version
 	mannequin_position = _vec3(body, "position", Vector3.ZERO, "moteurs.mannequin.position")
 	mannequin_yaw = _num(body, "yaw_deg", 0.0, "moteurs.mannequin.yaw_deg")
 
 
-## Rotation brut -> repère aligné (R).
+## Rotation raw -> aligned frame (R).
 func get_basis() -> Basis:
 	return Basis.from_euler(Vector3(
 		deg_to_rad(rotation_deg.x), deg_to_rad(rotation_deg.y), deg_to_rad(rotation_deg.z)))
 
 
-## Transformation locale du nœud splat sous un parent mis à l'échelle `scale` :
-## origine = position + R·centre, avec `centre` le décalage retiré des
-## positions par le chargeur (zéro en voie GPU, barycentre en voie GDGS).
+## Local transform of the splat node under a parent scaled by `scale`:
+## origin = position + R·centre, with `centre` the offset removed from the
+## positions by the loader (zero on the GPU path, barycenter on the GDGS path).
 func get_splat_transform(centre: Vector3) -> Transform3D:
 	var basis := get_basis()
 	return Transform3D(basis, position + basis * centre)
 
 
-## Pose de la caméra auteur en coordonnées monde (après mise à l'échelle).
+func has_measured_light() -> bool:
+	return direct_light.x >= 0.0
+
+
+## Author camera pose in world coordinates (after scaling).
 func get_author_position_world() -> Vector3:
 	return author_position * scale
 
@@ -122,14 +140,14 @@ func get_author_target_world() -> Vector3:
 	return author_target * scale
 
 
-## Direction vers la lumière (vecteur unitaire, du sol vers la source).
+## Direction toward the light (unit vector, from the ground to the source).
 func get_light_direction() -> Vector3:
 	var el := deg_to_rad(light_elevation)
 	var az := deg_to_rad(light_azimuth)
 	return Vector3(sin(az) * cos(el), sin(el), cos(az) * cos(el))
 
 
-## Crédit du décor actif (une ligne).
+## Credit of the active decor (one line).
 func get_credit() -> String:
 	var parts: PackedStringArray = [title]
 	if not author.is_empty():

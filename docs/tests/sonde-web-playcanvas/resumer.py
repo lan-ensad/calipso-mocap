@@ -1,6 +1,6 @@
-"""Tableau de synthèse des résultats JSON de web_check.py (sonde PlayCanvas).
+"""Summary table of the web_check.py JSON results (PlayCanvas probe).
 
-Usage : resumer.py DOSSIER_RÉSULTATS [étiquette...]
+Usage: resumer.py RESULTS_DIR [label...]
 """
 import json
 import re

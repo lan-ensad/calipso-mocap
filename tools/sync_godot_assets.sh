@@ -1,24 +1,25 @@
 #!/usr/bin/env bash
-# Synchronisation des ressources partagées vers le projet Godot (godot/assets/).
+# Synchronize the shared resources into the Godot project (godot/assets/).
 #
-#   alignements : assets/splats/<nom>.align.json      -> godot/assets/decors/<nom>.align.json
-#   mannequins  : assets/mannequins/mpfb_trial*.glb   -> godot/assets/mannequins/
-#   décors      : data/splats/<id>_<nom>/ (SOG v2 dégroupé : meta.json + .webp)
-#                 -> godot/assets/decors/<nom>.sog (zip sans compression, octets
-#                 reproductibles : ordre et dates fixes)
+#   alignments : assets/splats/<name>.align.json     -> godot/assets/decors/<name>.align.json
+#   lighting   : assets/splats/<name>.env.png        -> godot/assets/decors/<name>.env.png (optional)
+#   mannequins : assets/mannequins/mpfb_*.glb        -> godot/assets/mannequins/
+#   scenes     : data/splats/<id>_<name>/ (unbundled SOG v2: meta.json + .webp)
+#                -> godot/assets/decors/<name>.sog (uncompressed zip, reproducible
+#                bytes: fixed order and dates)
 #
-# Les .sog sont lus à l'exécution par scripts/sog_loader.gd (décodage GPU) : leur
-# fichier .import les déclare « keep » (exportés tels quels), ce qui écarte
-# l'import GDGS (≈ 490 octets par gaussienne, 2,4 Go pour 5 M).
+# The .sog files are read at runtime by scripts/sog_loader.gd (GPU decoding): their
+# .import file declares them "keep" (exported as is), which rules out
+# the GDGS import (≈ 490 bytes per gaussian, 2.4 GB for 5 M).
 #
-# Idempotent : un fichier identique n'est pas réécrit et un .import existant est
-# conservé (UID stable). Relancer après toute mise à jour des JSON, des GLB ou
-# des décors. Termine par l'import Godot (godot --headless --import) si quelque
-# chose a changé ou si un import manque.
+# Idempotent: an identical file is not rewritten and an existing .import is
+# kept (stable UID). Rerun after any update of the JSON files, the GLB files or
+# the scenes. Ends with the Godot import (godot --headless --import) if something
+# changed or if an import is missing.
 #
-# Options : --no-import  ne pas lancer l'import Godot ;
-#           --force-import lancer l'import Godot dans tous les cas.
-# Variable : GODOT (exécutable Godot 4.8, défaut : godot).
+# Options: --no-import    do not run the Godot import;
+#          --force-import run the Godot import in every case.
+# Variable: GODOT (Godot 4.8 executable, default: godot).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -39,7 +40,7 @@ done
 mkdir -p "$DECORS_OUT" "$MANNEQUINS_OUT"
 changed=0
 
-# Copier src vers dst seulement si le contenu diffère.
+# Copy src to dst only if the content differs.
 install_if_changed() {
   local src="$1" dst="$2"
   if [[ -f "$dst" ]] && cmp -s "$src" "$dst"; then
@@ -51,8 +52,8 @@ install_if_changed() {
   fi
 }
 
-# Écrire un fichier .import seulement s'il manque ou si son importeur diffère
-# (un .import existant garde son UID).
+# Write a .import file only if it is missing or if its importer differs
+# (an existing .import keeps its UID).
 write_import() {
   local dst="$1" importer="$2" body="$3"
   if [[ -f "$dst" ]] && grep -q "^importer=\"$importer\"" "$dst"; then
@@ -68,19 +69,21 @@ KEEP_IMPORT='[remap]
 importer="keep"
 '
 
-# --- Décors : alignements et .sog regroupés --------------------------------
+# --- Scenes: alignments and bundled .sog -----------------------------------
 for dir in "$ROOT"/data/splats/*/; do
   dir="${dir%/}"
   [[ -f "$dir/meta.json" ]] || continue
-  name="$(basename "$dir")"; name="${name#*_}"   # retirer l'identifiant superspl.at
+  name="$(basename "$dir")"; name="${name#*_}"   # strip the superspl.at identifier
   align="$ROOT/assets/splats/$name.align.json"
   if [[ ! -f "$align" ]]; then
     echo "[saut]  $name : pas d'alignement assets/splats/$name.align.json" >&2
     continue
   fi
   install_if_changed "$align" "$DECORS_OUT/$name.align.json"
+  env="$ROOT/assets/splats/$name.env.png"
+  if [[ -f "$env" ]]; then install_if_changed "$env" "$DECORS_OUT/$name.env.png"; fi
 
-  # Le .import « keep » doit exister avant que l'éditeur ne voie le .sog.
+  # The "keep" .import must exist before the editor sees the .sog.
   write_import "$DECORS_OUT/$name.sog.import" keep "$KEEP_IMPORT"
   tmp="$DECORS_OUT/.$name.sog.tmp"
   python3 -I - "$dir" "$tmp" <<'EOF'
@@ -107,12 +110,30 @@ EOF
   fi
 done
 
+# --- Rave-mode music: AIST dance soundtrack loop (ignored by Git), original beat -----
+mkdir -p "$GODOT_DIR/assets/musique"
+for son in "$ROOT"/assets/musique/*.{ogg,wav}; do
+  if [[ -f "$son" ]]; then install_if_changed "$son" "$GODOT_DIR/assets/musique/$(basename "$son")"; fi
+done
+
 # --- Mannequins --------------------------------------------------------------
-for glb in "$ROOT"/assets/mannequins/mpfb_trial*.glb; do
+# Key rate of a GLB (fps, rounded): 25 for CALIPSO, 85 for the jump, 60 for the AIST dance.
+glb_fps() {
+  python3 -I - "$1" <<'EOF'
+import json, struct, sys
+b = open(sys.argv[1], "rb").read()
+d = json.loads(b[20:20 + struct.unpack("<I", b[12:16])[0]])
+a = max((d["accessors"][s["input"]] for s in d["animations"][0]["samplers"]), key=lambda x: x["count"])
+print(min(120, round((a["count"] - 1) / (a["max"][0] - a["min"][0]))))
+EOF
+}
+
+for glb in "$ROOT"/assets/mannequins/mpfb_*.glb; do
   [[ -f "$glb" ]] || continue
   base="$(basename "$glb")"
-  # GDGS revendique aussi l'extension .glb (splats glTF) : imposer l'import
-  # en scène. Animation à 25 i/s (cadence de la capture).
+  # GDGS also claims the .glb extension (glTF splats): force the import
+  # as a scene. Animation imported at the capture frame rate.
+  fps="$(glb_fps "$glb")"
   write_import "$MANNEQUINS_OUT/$base.import" scene "[remap]
 
 importer=\"scene\"
@@ -141,7 +162,7 @@ meshes/lightmap_texel_size=0.2
 meshes/force_disable_compression=false
 skins/use_named_skins=true
 animation/import=true
-animation/fps=25
+animation/fps=$fps
 animation/trimming=false
 animation/remove_immutable_tracks=true
 animation/import_rest_as_RESET=false
@@ -157,9 +178,9 @@ gltf/texture_map_mode=0
   install_if_changed "$glb" "$MANNEQUINS_OUT/$base"
 done
 
-# --- Import Godot --------------------------------------------------------------
+# --- Godot import --------------------------------------------------------------
 missing_import=0
-for imp in "$MANNEQUINS_OUT"/mpfb_trial*.glb.import "$GODOT_DIR"/shaders/*.glsl.import; do
+for imp in "$MANNEQUINS_OUT"/mpfb_*.glb.import "$GODOT_DIR"/shaders/*.glsl.import; do
   [[ -f "$imp" ]] || continue
   grep -q '^path=' "$imp" || missing_import=1
 done

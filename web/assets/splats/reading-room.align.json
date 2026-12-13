@@ -88,10 +88,17 @@
    "fov_vertical_deg": 75
   },
   "lumiere": {
-   "elevation_deg": 65,
-   "azimut_deg": 170,
-   "force_ombre": 0.4,
-   "note": "éclairage intérieur : corniches lumineuses et suspensions au plafond, baie vitrée côté +X ; l'ombrage du mobilier indique une lumière surtout zénithale (élévation ≈ 75°), sans azimut marqué ; azimut choisi côté caméra auteur pour éclairer la face du mannequin (la baie le mettrait à contre-jour), ombre courte derrière lui ; ombres douces"
+   "elevation_deg": 70,
+   "azimut_deg": 180,
+   "force_ombre": 0.5,
+   "directe": [
+    0.6,
+    0.53,
+    0.45
+   ],
+   "environnement": "reading-room.env.png",
+   "environnement_gain": 2.5,
+   "note": "spots et corniches au plafond : ombres courtes et multiples sous les tables, spots les plus proches du mannequin côté −Z (hauteur 62°) ; sol éclairé / sol à l'ombre des lampes ≈ 2,4 ; ambiante lue dans le panorama du décor"
   },
   "mannequin": {
    "position": [

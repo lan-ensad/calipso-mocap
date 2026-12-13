@@ -1,71 +1,71 @@
 #!/usr/bin/env python3
-"""Harnais Playwright pour les exports web : chargement, rendu, fps, mémoire.
+"""Playwright harness for web exports: loading, rendering, fps, memory.
 
-Usage :
+Usage:
   tools/web_check.py URL [--browser chromium|firefox] [--duration 20]
                      [--cpu-throttle 4] [--mobile] [--screenshot capture.png]
-                     [--json mesures.json] [--headless] [--timeout 180]
+                     [--json results.json] [--headless] [--timeout 180]
                      [--webgpu] [--executable /snap/bin/chromium] [--inline-workers]
                      [--settle-on REGEX [--settle-timeout 60]] [--landscape]
 
-Mesures :
-  - console complète (lignes « [gdgs] », « [perf] », « [xr] », erreurs,
-    avertissements, exceptions de page, plantage d'onglet) ;
-  - temps depuis la navigation : fin de téléchargement du .wasm et du .pck,
-    démarrage du moteur (« [probe] start »), décor prêt (« [perf] setup_ms »),
-    premier rendu trié (« [perf] first_sorted_frame »), ou à défaut premier
-    message « [perf] » ;
-  - fps : médiane des lignes « [perf] fps=... » reçues pendant --duration
-    secondes après le premier rendu ;
-  - mémoire : taille du tas wasm (WebAssembly.Memory interceptée au
-    démarrage, maximum observé), tas JS (performance.memory, Chromium) ;
-  - contexte : crossOriginIsolated, moteur WebGL (UNMASKED_RENDERER), WebXR
-    (navigator.xr.isSessionSupported pour immersive-vr / immersive-ar),
-    adaptateur WebGPU (fabricant, architecture) ;
-  - réseau : fin de téléchargement des fichiers principaux et total de toutes
-    les requêtes (nombre, octets reçus d'après Content-Length) ;
-  - pages PlayCanvas (web/) : ligne « [probe] device=... » retenue comme
-    backend, « [perf] sort_bench_ms » = médiane des tris du worker (WebGL2)
-    ou somme des passes GPU de tri (WebGPU avec ?gpuprof) ;
-  - capture d'écran en fin de mesure ;
-  - --settle-on REGEX : après la mesure, attendre une ligne de console
-    correspondante (par exemple « flux_termine », fin du flux LOD
-    de la page PlayCanvas) avant la capture, au plus --settle-timeout s ;
-  - --landscape : avec --mobile, Pixel 7 tenu en paysage (largeur et hauteur
-    du viewport échangées) ;
-  - --warmup-visit S : première visite de S secondes puis mesure à la
-    seconde visite (service worker PWA déjà actif, comme un rechargement).
+Measurements:
+  - full console ("[gdgs]", "[perf]", "[xr]" lines, errors,
+    warnings, page exceptions, tab crash);
+  - times since navigation: end of the .wasm and .pck downloads,
+    engine start ("[probe] start"), scene ready ("[perf] setup_ms"),
+    first sorted frame ("[perf] first_sorted_frame"), or failing that the
+    first "[perf]" message;
+  - fps: median of the "[perf] fps=..." lines received during --duration
+    seconds after the first frame;
+  - memory: wasm heap size (WebAssembly.Memory intercepted at
+    startup, maximum observed), JS heap (performance.memory, Chromium);
+  - context: crossOriginIsolated, WebGL renderer (UNMASKED_RENDERER), WebXR
+    (navigator.xr.isSessionSupported for immersive-vr / immersive-ar),
+    WebGPU adapter (vendor, architecture);
+  - network: end of download of the main files and total of all
+    requests (count, bytes received according to Content-Length);
+  - PlayCanvas pages (web/): "[probe] device=..." line kept as the
+    backend, "[perf] sort_bench_ms" = median of the worker sorts (WebGL2)
+    or sum of the GPU sort passes (WebGPU with ?gpuprof);
+  - screenshot at the end of the measurement;
+  - --settle-on REGEX: after the measurement, wait for a matching console
+    line (for example "flux_termine", end of the LOD streaming
+    of the PlayCanvas page) before the screenshot, at most --settle-timeout s;
+  - --landscape: with --mobile, Pixel 7 held in landscape (viewport width
+    and height swapped);
+  - --warmup-visit S: first visit of S seconds, then measurement on the
+    second visit (PWA service worker already active, like a reload).
 
-Approximation d'un smartphone (Chromium seulement) :
-  --cpu-throttle N   ralentissement CPU par CDP (Emulation.setCPUThrottlingRate).
-                     Limite : seul le fil principal de la page est bridé ; les
-                     workers (threads Godot) et le GPU ne le sont pas ;
-  --mobile           viewport, densité et agent utilisateur d'un Pixel 7
-                     (descripteur Playwright), tactile ;
-  --inline-workers   exécuter les workers créés depuis une URL blob: (tri des
-                     splats de PlayCanvas) sur le fil principal, pour que le
-                     bridage CDP s'applique aussi au tri. Estimation pessimiste
-                     des i/s (le tri bloque alors le rendu), réaliste du temps
-                     de tri d'un processeur lent.
+Smartphone approximation (Chromium only):
+  --cpu-throttle N   CPU slowdown through CDP (Emulation.setCPUThrottlingRate).
+                     Limitation: only the main thread of the page is throttled; the
+                     workers (Godot threads) and the GPU are not;
+  --mobile           viewport, pixel density and user agent of a Pixel 7
+                     (Playwright descriptor), touch;
+  --inline-workers   run the workers created from a blob: URL (PlayCanvas
+                     splat sorting) on the main thread, so that CDP
+                     throttling also applies to sorting. Pessimistic estimate
+                     of the fps (sorting then blocks rendering), realistic for the
+                     sort time of a slow processor.
 
-WebGPU sous Linux (Chromium 140 de Playwright comme Chromium 159 snap,
-pilote NVIDIA) : désactivé par défaut. --webgpu ajoute
-« --enable-unsafe-webgpu --enable-features=Vulkan » ; le premier drapeau seul
-donne un adaptateur SwiftShader (rendu logiciel) : vérifier l'adaptateur
-affiché dans la synthèse. --executable lance un autre binaire Chromium (par
-exemple /snap/bin/chromium, version 159) avec le même protocole.
+WebGPU on Linux (Playwright Chromium 140 as well as snap Chromium 159,
+NVIDIA driver): disabled by default. --webgpu adds
+"--enable-unsafe-webgpu --enable-features=Vulkan"; the first flag alone
+gives a SwiftShader adapter (software rendering): check the adapter
+shown in the summary. --executable launches another Chromium binary (for
+example /snap/bin/chromium, version 159) with the same protocol.
 
-Session verrouillée ou écran éteint (DPMS) : rendu bridé à environ
-1 image/s (fenêtres de 2 s, ms_max ≈ 2000) ; mesurer écran allumé et
-session déverrouillée.
+Locked session or screen off (DPMS): rendering throttled to about
+1 frame/s (2 s windows, ms_max ≈ 2000); measure with the screen on and the
+session unlocked.
 
-Limite constatée : le Firefox fourni par Playwright (141) exécute le wasm 5 à
-9 fois plus lentement que Firefox 158 système (tri GDGS 1979 ms contre 179 ms) ;
-ses chiffres de performance ne valent pas pour Firefox, seulement ses erreurs.
+Observed limitation: the Firefox bundled with Playwright (141) runs wasm 5 to
+9 times slower than system Firefox 158 (GDGS sort 1979 ms versus 179 ms);
+its performance figures do not hold for Firefox, only its errors do.
 
-Prérequis : Playwright Python et ses navigateurs ; un affichage (DISPLAY)
-pour le mode fenêtré, seul à garantir un WebGL accéléré par le GPU.
-Exemple :
+Requirements: Playwright for Python and its browsers; a display (DISPLAY)
+for headed mode, the only one that guarantees GPU-accelerated WebGL.
+Example:
   tools/serve_web.py godot/build/web --quiet &
   tools/web_check.py http://localhost:8060/ --duration 20 --screenshot /tmp/web.png
 """
@@ -78,8 +78,8 @@ import time
 
 from playwright.sync_api import sync_playwright
 
-# Interception des WebAssembly.Memory (build avec threads : mémoire créée en
-# JS ; build sans threads : mémoire exportée par l'instance).
+# Interception of WebAssembly.Memory (threaded build: memory created in
+# JS; non-threaded build: memory exported by the instance).
 INIT_SCRIPT = r"""
 (() => {
   const mems = [];
@@ -106,8 +106,8 @@ INIT_SCRIPT = r"""
 })();
 """
 
-# Workers « blob: » exécutés sur le fil principal (option --inline-workers) :
-# port simulé, messages asynchrones, transferts émulés par structuredClone.
+# "blob:" workers run on the main thread (--inline-workers option):
+# simulated port, asynchronous messages, transfers emulated with structuredClone.
 INLINE_WORKERS_JS = r"""
 (() => {
   const OrigWorker = window.Worker;
@@ -272,8 +272,8 @@ def run(args):
         total = result["network_total"]
         total["requests"] += 1
         total["t_last"] = now()
-        # Octets reçus : en-tête Content-Length (corps compressé s'il y a lieu) ;
-        # responseBodySize de Playwright sous-estime les gros fichiers.
+        # Bytes received: Content-Length header (compressed body if any);
+        # Playwright's responseBodySize underestimates large files.
         try:
             resp = req.response()
             length = resp.headers.get("content-length") if resp is not None else None
@@ -281,7 +281,7 @@ def run(args):
                 total["body_bytes"] += int(length)
             elif args.browser == "chromium":
                 total["body_bytes"] += req.sizes().get("responseBodySize") or 0
-        except Exception:  # noqa: BLE001 - mesure best-effort
+        except Exception:  # noqa: BLE001 - best-effort measurement
             pass
         if not re.search(r"\.(wasm|pck|js|mjs|html|glb)$|meta\.json$", name):
             return
@@ -292,7 +292,7 @@ def run(args):
                 entry["status"] = resp.status
                 entry["encoding"] = resp.headers.get("content-encoding")
                 entry["content_length"] = resp.headers.get("content-length")
-        except Exception:  # noqa: BLE001 - mesure best-effort
+        except Exception:  # noqa: BLE001 - best-effort measurement
             pass
         if args.browser == "chromium":
             try:
@@ -306,13 +306,13 @@ def run(args):
         btype = getattr(p, args.browser)
         launch = {"headless": args.headless}
         if args.browser == "chromium":
-            # Empêcher le bridage à 1 image/s d'une fenêtre masquée ou en arrière-plan.
+            # Prevent the 1 frame/s throttling of a hidden or background window.
             launch["args"] = ["--ignore-gpu-blocklist", "--enable-gpu-rasterization",
                               "--disable-backgrounding-occluded-windows",
                               "--disable-renderer-backgrounding",
                               "--disable-background-timer-throttling"]
             if args.webgpu:
-                # Sans « Vulkan », l'adaptateur WebGPU obtenu est SwiftShader (logiciel).
+                # Without "Vulkan", the WebGPU adapter obtained is SwiftShader (software).
                 launch["args"] += ["--enable-unsafe-webgpu", "--enable-features=Vulkan"]
         elif args.webgpu:
             print("--webgpu : drapeaux réservés à Chromium, ignoré", file=sys.stderr)
@@ -353,8 +353,8 @@ def run(args):
                 cdp.send("Emulation.setCPUThrottlingRate", {"rate": args.cpu_throttle})
 
         if args.warmup_visit > 0:
-            # Visite préalable : laisser le service worker PWA s'installer et
-            # s'activer, puis mesurer la visite suivante (cas GitHub Pages).
+            # Warm-up visit: let the PWA service worker install and
+            # activate, then measure the next visit (GitHub Pages case).
             try:
                 page.goto(args.url, wait_until="load", timeout=args.timeout * 1000)
                 page.wait_for_timeout(args.warmup_visit * 1000)
@@ -377,7 +377,7 @@ def run(args):
         except Exception as exc:  # noqa: BLE001
             result["errors"].append({"t": now(), "text": f"goto: {exc}"})
 
-        # Attendre le premier rendu (trié si la sonde le signale, sinon 1re ligne [perf]).
+        # Wait for the first frame (sorted if the probe reports it, otherwise the 1st [perf] line).
         deadline = t0 + args.timeout
         max_wasm = 0
         while time.monotonic() < deadline and not result["crashed"]:
@@ -385,17 +385,17 @@ def run(args):
             if "first_sorted" in ev or ("first_perf" in ev and args.any_perf):
                 break
             if result.get("setup", {}).get("backend") == "aucun":
-                break  # aucun backend GDGS : pas de rendu trié à attendre
+                break  # no GDGS backend: no sorted frame to wait for
             page.wait_for_timeout(250)
             try:
                 mem = page.evaluate(MEM_JS)
                 max_wasm = max(max_wasm, mem.get("wasmBytes") or 0)
-            except Exception:  # noqa: BLE001 - page en cours de rechargement
+            except Exception:  # noqa: BLE001 - page reloading
                 pass
         if "first_sorted" not in result["events"] and "first_perf" not in result["events"]:
             result["errors"].append({"t": now(), "text": "délai dépassé avant le premier rendu"})
 
-        # Mesures pendant --duration secondes.
+        # Measurements during --duration seconds.
         t_measure = time.monotonic()
         result["events"]["measure_start"] = now()
         while time.monotonic() - t_measure < args.duration and not result["crashed"]:
@@ -408,7 +408,7 @@ def run(args):
                 pass
         result["memory"]["wasm_max_bytes"] = max_wasm or None
 
-        # Attente facultative d'une ligne de console (fin de chargement progressif) avant la capture.
+        # Optional wait for a console line (end of progressive loading) before the screenshot.
         if args.settle_on and not result["crashed"]:
             pattern = re.compile(args.settle_on)
             t_settle = time.monotonic()
@@ -437,9 +437,9 @@ def run(args):
         context.close()
         browser.close()
 
-    # Synthèse : fps en régime établi. Écarter la première fenêtre après le
-    # premier rendu (compilation des shaders, envoi des textures) et celle qui
-    # contient le banc de tri de la sonde (exécuté sur le fil principal).
+    # Summary: steady-state fps. Discard the first window after the
+    # first frame (shader compilation, texture upload) and the one that
+    # contains the probe's sort benchmark (run on the main thread).
     start = result["events"].get("first_sorted", result["events"].get("first_perf", 0))
     bench_t = next((c["t"] for c in result["console"]
                     if c["text"].startswith("[perf] sort_bench_ms")), None)

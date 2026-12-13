@@ -1,18 +1,18 @@
-"""Liaison des bibliothèques de scènes splat dans le fichier Blender ouvert.
+"""Link the splat scene libraries into the open Blender file.
 
-À exécuter dans blender/integration.blend (éditeur de texte, ou via MCP).
-Prérequis : tools/build_splat_libs.sh (bibliothèques dans blender/splats/).
-Idempotent : bibliothèques, collections et instances existantes réutilisées.
+Run in blender/integration.blend (text editor, or through MCP).
+Prerequisite: tools/build_splat_libs.sh (libraries in blender/splats/).
+Idempotent: existing libraries, collections and instances are reused.
 
-Résultat dans l'outliner :
+Result in the outliner:
   Decors
-  ├── decor_<nom>        une sous-collection par scène
-  │   └── DECOR_<nom>    empty instanciant la collection liée SPLAT_<nom>
+  ├── decor_<name>        one sub-collection per scene
+  │   └── DECOR_<name>    empty instancing the linked collection SPLAT_<name>
   └── ...
-Changer de décor : cocher la case de decor_<nom> (inclusion dans le calque de
-vue), décocher la précédente. Une collection exclue n'est ni affichée, ni
-rendue, ni évaluée. Déplacer DECOR_<nom> affine le calage sans toucher la
-bibliothèque.
+Switching decor: tick the checkbox of decor_<name> (inclusion in the view
+layer), untick the previous one. An excluded collection is neither displayed,
+rendered nor evaluated. Moving DECOR_<name> refines the placement without touching the
+library.
 """
 import json
 from pathlib import Path
@@ -20,7 +20,7 @@ from pathlib import Path
 import bpy
 
 SCENES = ["capitoline-courtyard", "small-garden", "reading-room", "pantheon-interior", "apartment-07"]
-# Décor actif ; surchargeable en définissant ACTIVE avant l'exécution.
+# Active decor; can be overridden by defining ACTIVE before execution.
 ACTIVE = globals().get("ACTIVE", "capitoline-courtyard")
 
 blend_dir = Path(bpy.data.filepath).parent
@@ -29,7 +29,7 @@ scene, view_layer = bpy.context.scene, bpy.context.view_layer
 
 
 def ensure_child(parent, name):
-    """Retourner la collection `name`, créée et rattachée à `parent` si besoin."""
+    """Return the collection `name`, created and linked to `parent` if needed."""
     coll = bpy.data.collections.get(name) or bpy.data.collections.new(name)
     if coll.name not in parent.children:
         parent.children.link(coll)
@@ -63,21 +63,21 @@ for name in SCENES:
         inst.instance_type = "COLLECTION"
         inst.instance_collection = linked
         inst.empty_display_size = 0.5
-    # Placer l'instance dans sa seule sous-collection.
+    # Place the instance in its single sub-collection.
     for c in list(inst.users_collection):
         if c != sub:
             c.objects.unlink(inst)
     if inst.name not in sub.objects:
         sub.objects.link(inst)
 
-    # Attribution CC BY portée par l'instance.
+    # CC BY attribution carried by the instance.
     align = align_dir / f"{name}.align.json"
     if align.is_file():
         meta = json.loads(align.read_text())
         for key in ("titre", "auteur", "licence", "source"):
             inst[key] = meta[key]
 
-    # Visibilité pilotée uniquement par l'inclusion de la sous-collection.
+    # Visibility driven only by the inclusion of the sub-collection.
     lc = find_layer_collection(view_layer.layer_collection, sub.name)
     lc.exclude = False
     inst.hide_viewport = inst.hide_render = False

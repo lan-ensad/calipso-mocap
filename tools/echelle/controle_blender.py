@@ -1,19 +1,19 @@
-"""Rendu de contrôle : mannequin MPFB à l'échelle 1 dans un décor mis à l'échelle.
+"""Check render: MPFB mannequin at scale 1 in a scaled scene.
 
-Exécution (Blender 5.3, sans interface ; la bibliothèque n'est jamais enregistrée) :
-  blender -b blender/splats/<nom>.blend --python tools/echelle/controle_blender.py -- <params.json>
+Run (Blender 5.3, headless; the library is never saved):
+  blender -b blender/splats/<name>.blend --python tools/echelle/controle_blender.py -- <params.json>
 
-params.json :
-  {"scene": "<nom>", "echelle": 1.12, "sortie": "/chemin/rendu.png",
+params.json:
+  {"scene": "<name>", "echelle": 1.12, "sortie": "/path/render.png",
    "resolution": [720, 720], "frame": 60, "echantillons": 8,
-   "mannequins": [{"position": [x, y, z], "yaw_deg": 0}],     (repère monde Y vers le haut)
+   "mannequins": [{"position": [x, y, z], "yaw_deg": 0}],     (world frame, Y up)
    "lumiere": {"elevation_deg": 50, "azimut_deg": 30, "energie": 3.0},
    "camera": "auteur" | {"position": [x, y, z], "cible": [x, y, z], "fov_vertical_deg": 50},
-   "reperes": [{"position": [x, y, z], "hauteur": 2.6, "rayon": 0.02}]}   (barres verticales)
+   "reperes": [{"position": [x, y, z], "hauteur": 2.6, "rayon": 0.02}]}   (vertical bars)
 
-Conventions (Y vers le haut) : azimut 0 = lumière venant de +Z, 90 = de +X ;
-yaw autour de +Y, mannequin regardant vers +Z à yaw 0.
-Passage Y vers le haut → Blender : (x, y, z) → (x, −z, y).
+Conventions (Y up): azimuth 0 = light coming from +Z, 90 = from +X;
+yaw about +Y, mannequin facing +Z at yaw 0.
+Y-up → Blender conversion: (x, y, z) → (x, −z, y).
 """
 import json
 import math
@@ -43,14 +43,14 @@ def main():
     sc = bpy.context.scene
     root = bpy.data.objects[f"{name}_root"]
 
-    # Parent commun mis à l'échelle autour de l'origine monde : décor et caméra auteur.
+    # Common parent scaled about the world origin: scene and author camera.
     pivot = bpy.data.objects.new("ECHELLE", None)
     sc.collection.objects.link(pivot)
     root.parent = pivot
     pivot.scale = (s, s, s)
     bpy.context.view_layer.update()
 
-    # Mannequins : import glTF, armature placée sous un empty (position, yaw).
+    # Mannequins: glTF import, armature placed under an empty (position, yaw).
     for i, m in enumerate(params.get("mannequins", [])):
         before = set(bpy.data.objects)
         bpy.ops.import_scene.gltf(filepath=str(GLB))
@@ -62,7 +62,7 @@ def main():
         for o in new:
             if o.parent is None:
                 o.parent = holder
-    # Matériau neutre lisible (gris clair) pour le mannequin.
+    # Neutral, readable material (light gray) for the mannequin.
     mat = bpy.data.materials.new("mannequin_gris")
     mat.use_nodes = True
     bsdf = mat.node_tree.nodes.get("Principled BSDF")
@@ -73,7 +73,7 @@ def main():
             o.data.materials.clear()
             o.data.materials.append(mat)
 
-    # Repères verticaux (barres de hauteur connue).
+    # Vertical markers (bars of known height).
     for i, r in enumerate(params.get("reperes", [])):
         h = r["hauteur"]
         bpy.ops.mesh.primitive_cylinder_add(radius=r.get("rayon", 0.02), depth=h,
@@ -87,10 +87,10 @@ def main():
         rm.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 1.0
         bar.data.materials.append(rm)
 
-    # Les gaussiennes (dont la coquille de ciel) ne doivent pas faire d'ombre au mannequin.
+    # The gaussians (including the sky shell) must not cast shadows on the mannequin.
     bpy.data.objects[f"{name}_splat"].visible_shadow = False
 
-    # Lumière d'ambiance faible pour déboucher les ombres du mannequin.
+    # Weak ambient light to lift the mannequin's shadows.
     ambient = float(params.get("ambiance", 0.6))
     if sc.world is None:
         sc.world = bpy.data.worlds.new("monde")
@@ -100,7 +100,7 @@ def main():
         bg.inputs["Color"].default_value = (0.35, 0.37, 0.4, 1)
         bg.inputs["Strength"].default_value = ambient
 
-    # Soleil : direction d'où vient la lumière, convertie en repère Blender.
+    # Sun: direction the light comes from, converted to the Blender frame.
     lum = params.get("lumiere")
     if lum:
         el, az = math.radians(lum["elevation_deg"]), math.radians(lum["azimut_deg"])
@@ -111,7 +111,7 @@ def main():
         sun.data.angle = math.radians(2.0)
         sun.rotation_euler = to_light.to_track_quat("Z", "Y").to_euler()
         sc.collection.objects.link(sun)
-        # Capteurs d'ombre : plans horizontaux sous chaque mannequin, utilisés seulement en seconde passe.
+        # Shadow catchers: horizontal planes under each mannequin, used only in the second pass.
         for i, m in enumerate(params.get("mannequins", [])):
             bpy.ops.mesh.primitive_plane_add(size=float(lum.get("taille_capteur", 8.0)),
                                              location=yup_to_bl(m["position"]) + Vector((0, 0, 0.01)))
@@ -125,7 +125,7 @@ def main():
             pm.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 1.0
             plane.data.materials.append(pm)
 
-    # Caméra.
+    # Camera.
     cam_spec = params.get("camera", "auteur")
     if cam_spec != "auteur":
         cam = bpy.data.objects.new("CAM_CONTROLE", bpy.data.cameras.new("CAM_CONTROLE"))
@@ -154,13 +154,13 @@ def main():
 
 
 def composite_shadow(sc, name, path, force):
-    """Seconde passe : ombre portée du mannequin sur un plan blanc, puis assombrissement du rendu.
+    """Second pass: cast shadow of the mannequin on a white plane, then darkening of the render.
 
-    Passe d'ombre : décor masqué, monde noir, mannequin en matériau de retenue
-    (alpha nul, il reste opaque pour le premier rendu), plans blancs visibles.
-    Masque = 1 − éclairement relatif du plan ; rendu final = rendu × (1 − force × masque).
-    Approximation de contrôle : l'ombre est posée sur le plan du sol, sans tenir
-    compte des gaussiennes qui la masqueraient.
+    Shadow pass: scene hidden, black world, mannequin with a holdout material
+    (zero alpha; it stays opaque for the first render), white planes visible.
+    Mask = 1 − relative irradiance of the plane; final render = render × (1 − force × mask).
+    Check approximation: the shadow is laid on the floor plane, ignoring
+    the gaussians that would hide it.
     """
     import numpy as np
     bpy.data.objects[f"{name}_splat"].hide_render = True

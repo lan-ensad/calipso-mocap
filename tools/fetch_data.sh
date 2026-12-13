@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Récupération des données sources de l'exercice (idempotent : reprise des
-# téléchargements interrompus, fichiers déjà complets ignorés).
-# Usage : tools/fetch_data.sh [calipso|mannequins|splats|all]
+# Fetch the source data of the exercise (idempotent: interrupted downloads
+# are resumed, files already complete are skipped).
+# Usage: tools/fetch_data.sh [calipso|mannequins|splats|mpfb|all]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DATA="$ROOT/data"
 
-# Télécharger une URL vers un chemin, avec reprise et contrôle de taille.
+# Download a URL to a path, with resume and size check.
 fetch() {
   local url="$1" out="$2"
   mkdir -p "$(dirname "$out")"
@@ -24,7 +24,7 @@ fetch() {
 calipso() {
   local zip="$DATA/raw/calipso/261210_Data_Exos.zip"
   fetch "https://p8media.gagnere.fr/calipso/261210_Data_Exos.zip" "$zip"
-  # Extraire à côté de l'archive, sans écraser une extraction existante.
+  # Extract next to the archive, without overwriting an existing extraction.
   if [[ ! -d "$DATA/raw/calipso/extrait" ]]; then
     unzip -q "$zip" -d "$DATA/raw/calipso/extrait"
   fi
@@ -36,8 +36,8 @@ mannequins() {
   fetch "$base/RiggedFigure/glTF-Binary/RiggedFigure.glb" "$DATA/mannequins/RiggedFigure.glb"
 }
 
-# Scènes superspl.at fournies par l'énoncé (toutes CC BY 4.0, téléchargement
-# autorisé par les auteurs). Format SOG v2 : meta.json + textures WebP.
+# superspl.at scenes provided by the assignment (all CC BY 4.0, download
+# allowed by the authors). SOG v2 format: meta.json + WebP textures.
 SPLATS=(
   "5ab604fa:capitoline-courtyard"
   "108dd868:small-garden"
@@ -52,7 +52,7 @@ splats() {
   for entry in "${SPLATS[@]}"; do
     id="${entry%%:*}"; name="${entry#*:}"; dir="$DATA/splats/${id}_${name}"
     fetch "$cdn/$id/v1/meta.json" "$dir/meta.json"
-    # Lister les fichiers référencés par meta.json (noms simples uniquement).
+    # List the files referenced by meta.json (plain names only).
     python3 -I -c '
 import json, re, sys
 d = json.load(open(sys.argv[1]))
@@ -64,7 +64,7 @@ for v in d.values():
 ' "$dir/meta.json" | while read -r f; do
       fetch "$cdn/$id/v1/$f" "$dir/$f"
     done
-    # Conserver la configuration du lecteur (caméra initiale, fond).
+    # Keep the viewer configuration (initial camera, background).
     if [[ ! -f "$dir/viewer.json" ]]; then
       curl -sfL "https://superspl.at/s?id=$id" | python3 -I -c '
 import json, re, sys
@@ -77,10 +77,34 @@ if m:
   done
 }
 
+# Official MakeHuman / MPFB packs (files.makehumancommunity.org), for dressing the
+# mannequin (retarget/build_mannequin.py --tenue): one directory per pack under data/mpfb/,
+# MakeHuman data root (clothes/, skins/, eyes/...). Extracted once (.extrait
+# marker), paths outside the directory rejected by unzip.
+MPFB_PACKS=(
+  "makehuman_system_assets:makehuman_system_assets_cc0.zip"  # CC0: skins, eyes
+  "suits02:suits02_cc0.zip"                                  # CC0: tight-fitting suits
+)
+
+mpfb() {
+  local base="https://files.makehumancommunity.org/asset_packs"
+  local entry pack zip dir
+  for entry in "${MPFB_PACKS[@]}"; do
+    pack="${entry%%:*}"; zip="${entry#*:}"; dir="$DATA/mpfb/$pack"
+    fetch "$base/$pack/$zip" "$DATA/mpfb/zips/$zip"
+    if [[ ! -f "$dir/.extrait" ]]; then
+      rm -rf "$dir"
+      unzip -q "$DATA/mpfb/zips/$zip" -d "$dir"
+      touch "$dir/.extrait"
+    fi
+  done
+}
+
 case "${1:-all}" in
   calipso)    calipso ;;
   mannequins) mannequins ;;
   splats)     splats ;;
-  all)        mannequins; splats; calipso ;;
+  mpfb)       mpfb ;;
+  all)        mannequins; splats; calipso; mpfb ;;
   *) echo "Cible inconnue : $1" >&2; exit 1 ;;
 esac

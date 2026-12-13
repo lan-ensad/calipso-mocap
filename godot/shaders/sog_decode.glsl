@@ -1,19 +1,19 @@
 #[compute]
 #version 450
 
-// Décodage d'un décor SOG v2 vers la disposition attendue par GDGS
-// (GaussianResource.point_data_byte : 60 flottants par gaussienne, std430).
+// Decoding of a SOG v2 decor into the layout expected by GDGS
+// (GaussianResource.point_data_byte: 60 floats per gaussian, std430).
 //
-// Transcription de addons/gdgs/importers/decoders/sog_decoder.gd et de
-// addons/gdgs/importers/builders/gaussian_resource_builder.gd, sans le
-// recentrage sur le barycentre : les positions restent dans le repère brut.
+// Transcription of addons/gdgs/importers/decoders/sog_decoder.gd and of
+// addons/gdgs/importers/builders/gaussian_resource_builder.gd, without the
+// recentering on the barycenter: positions stay in the raw frame.
 //
-// Enregistrement GDGS (indices en flottants) :
-//   0-2 position, 3 temps d'apparition (0), 4-9 covariance (xx, xy, xz, yy, yz, zz),
-//   10 opacité, 11 bourrage, 12-14 SH degré 0 (rgb), 15-59 SH degrés 1 à 3
-//   (coefficient par coefficient, rgb entrelacés ; zéros au-delà des bandes présentes).
+// GDGS record (indices in floats):
+//   0-2 position, 3 appearance time (0), 4-9 covariance (xx, xy, xz, yy, yz, zz),
+//   10 opacity, 11 padding, 12-14 SH degree 0 (rgb), 15-59 SH degrees 1 to 3
+//   (coefficient by coefficient, interleaved rgb; zeros beyond the bands present).
 //
-// Textures SOG en entrée : un uint par pixel (RGBA8, octet R en poids faible).
+// Input SOG textures: one uint per pixel (RGBA8, R byte as the least significant byte).
 
 layout(local_size_x = 256, local_size_y = 1, local_size_z = 1) in;
 
@@ -24,18 +24,18 @@ layout(std430, set = 0, binding = 3) restrict readonly buffer Scales { uint scal
 layout(std430, set = 0, binding = 4) restrict readonly buffer Sh0 { uint sh0[]; };
 layout(std430, set = 0, binding = 5) restrict readonly buffer Labels { uint labels[]; };
 layout(std430, set = 0, binding = 6) restrict readonly buffer Centroids { uint centroids[]; };
-// Dictionnaires : [0, 256) échelles (log), [256, 512) SH0, [512, 768) SH d'ordre supérieur.
+// Codebooks: [0, 256) scales (log), [256, 512) SH0, [512, 768) higher-order SH.
 layout(std430, set = 0, binding = 7) restrict readonly buffer Codebooks { float codebooks[]; };
 layout(std430, set = 0, binding = 8) restrict writeonly buffer Points { float points[]; };
 layout(std430, set = 0, binding = 9) restrict writeonly buffer Positions { float positions[]; };
 
 layout(push_constant, std430) uniform Params {
-	vec4 mins;            // xyz : bornes basses des positions (espace logarithmique)
-	vec4 maxs;            // xyz : bornes hautes
-	uint count;           // nombre de gaussiennes
-	uint shn_coeffs;      // coefficients SH par canal hors degré 0 (0, 3, 8 ou 15)
-	uint centroid_width;  // largeur de la texture des centroïdes, en pixels
-	uint first;           // indice de la première gaussienne de ce lot
+	vec4 mins;            // xyz: lower bounds of the positions (logarithmic space)
+	vec4 maxs;            // xyz: upper bounds
+	uint count;           // number of gaussians
+	uint shn_coeffs;      // SH coefficients per channel excluding degree 0 (0, 3, 8 or 15)
+	uint centroid_width;  // width of the centroid texture, in pixels
+	uint first;           // index of the first gaussian of this batch
 } params;
 
 const float SQRT2 = 1.4142135623730951;
@@ -45,7 +45,7 @@ uvec4 unpack_rgba(uint v) {
 	return uvec4(v & 0xFFu, (v >> 8u) & 0xFFu, (v >> 16u) & 0xFFu, v >> 24u);
 }
 
-// Inverse de la compression logarithmique des positions : signe(v)·(e^|v| − 1).
+// Inverse of the logarithmic compression of the positions: sign(v)·(e^|v| − 1).
 float unlog(float v) {
 	return sign(v) * (exp(abs(v)) - 1.0);
 }
@@ -57,7 +57,7 @@ void main() {
 	}
 	uint base = i * FLOATS_PER_SPLAT;
 
-	// Position : 16 bits par axe (octet haut dans means_u, bas dans means_l).
+	// Position: 16 bits per axis (high byte in means_u, low byte in means_l).
 	uvec3 lo = unpack_rgba(means_l[i]).xyz;
 	uvec3 hi = unpack_rgba(means_u[i]).xyz;
 	vec3 t = vec3((hi << 8u) | lo) / 65535.0;
@@ -66,12 +66,12 @@ void main() {
 		unlog(mix(params.mins.y, params.maxs.y, t.y)),
 		unlog(mix(params.mins.z, params.maxs.z, t.z)));
 
-	// Échelles : index dans le dictionnaire, valeurs en logarithme.
+	// Scales: index into the codebook, log-encoded values.
 	uvec3 si = unpack_rgba(scales[i]).xyz;
 	vec3 s = max(exp(vec3(codebooks[si.x], codebooks[si.y], codebooks[si.z])), vec3(1e-6));
 
-	// Rotation : trois plus petites composantes sur 8 bits, la plus grande
-	// reconstruite ; alpha = 252 + rang de la composante omise (ordre w, x, y, z).
+	// Rotation: three smallest components on 8 bits, the largest one
+	// reconstructed; alpha = 252 + rank of the omitted component (order w, x, y, z).
 	uvec4 qa = unpack_rgba(quats[i]);
 	uint mode = min(qa.w - min(qa.w, 252u), 3u);
 	vec3 abc = (vec3(qa.xyz) / 255.0 - 0.5) * SQRT2;
@@ -92,7 +92,7 @@ void main() {
 	float y = q.z;
 	float z = q.w;
 
-	// Matrice de rotation (lignes), identique à Basis(Quaternion) de Godot.
+	// Rotation matrix (rows), identical to Godot's Basis(Quaternion).
 	vec3 r0 = vec3(1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - w * z), 2.0 * (x * z + w * y));
 	vec3 r1 = vec3(2.0 * (x * y + w * z), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z - w * x));
 	vec3 r2 = vec3(2.0 * (x * z - w * y), 2.0 * (y * z + w * x), 1.0 - 2.0 * (x * x + y * y));
@@ -110,7 +110,7 @@ void main() {
 	points[base + 8u] = dot(r1 * s2, r2);
 	points[base + 9u] = dot(r2 * s2, r2);
 
-	// Couleur de base (SH degré 0) et opacité.
+	// Base color (SH degree 0) and opacity.
 	uvec4 c0 = unpack_rgba(sh0[i]);
 	points[base + 10u] = clamp(float(c0.w) / 255.0, 0.0, 1.0);
 	points[base + 11u] = 0.0;
@@ -118,7 +118,7 @@ void main() {
 	points[base + 13u] = codebooks[256u + c0.y];
 	points[base + 14u] = codebooks[256u + c0.z];
 
-	// Harmoniques d'ordre supérieur : palette de centroïdes (64 par ligne).
+	// Higher-order harmonics: centroid palette (64 per row).
 	uint label = 0u;
 	if (params.shn_coeffs > 0u) {
 		uvec4 lab = unpack_rgba(labels[i]);

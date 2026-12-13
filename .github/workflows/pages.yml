@@ -1,17 +1,17 @@
-# Publication de la version web (dossier web/) sur GitHub Pages.
+# Publication of the web version (web/ directory) on GitHub Pages.
 #
-# Mode retenu : lib/ versionné, aucune étape de construction.
-#   - web/lib/playcanvas/ (moteur 2.24.4 minifié + 3 scripts ESM, 2,9 Mo) est produit en local
-#     par « npm install » (scripts/vendor.mjs) et commité : le dossier web/ d'un simple clone
-#     fonctionne tel quel sur n'importe quel serveur statique, et ce qui est publié est
-#     exactement ce qui a été testé localement (tools/serve_web.py, tools/web_check.py) ;
-#   - pas de Node ni d'accès au registre npm pendant la publication (plus rapide, pas de panne
-#     possible côté npm) ; le contrôle ci-dessous vérifie seulement que lib/ correspond à la
-#     version épinglée dans package.json.
-#   - Les décors (LOD en flux) et les alignements sont aussi versionnés dans web/assets/,
-#     produits par tools/sync_web_assets.sh (splat-transform ne tourne pas ici : ≈ 10 min de
-#     GPU et 2,5 Go de RAM par passe).
-# Prérequis côté dépôt : Settings > Pages > Source = « GitHub Actions ».
+# Selected mode: versioned lib/, no build step.
+#   - web/lib/playcanvas/ (minified engine 2.24.4 + 3 ESM scripts, 2.9 MB) is produced locally
+#     by "npm install" (scripts/vendor.mjs) and committed: the web/ directory of a plain clone
+#     works as is on any static server, and what is published is
+#     exactly what was tested locally (tools/serve_web.py, tools/web_check.py);
+#   - no Node and no access to the npm registry during publication (faster, no possible
+#     npm-side outage); the check below only verifies that lib/ matches the
+#     version pinned in package.json.
+#   - The scenes (streamed LOD) and the alignments are also versioned in web/assets/,
+#     produced by tools/sync_web_assets.sh (splat-transform does not run here: ≈ 10 min of
+#     GPU and 2.5 GB of RAM per pass).
+# Repository-side requirement: Settings > Pages > Source = "GitHub Actions".
 name: Pages
 
 on:
@@ -27,7 +27,7 @@ permissions:
   pages: write
   id-token: write
 
-# Une seule publication à la fois ; une publication en cours n'est pas annulée.
+# A single publication at a time; a publication in progress is not cancelled.
 concurrency:
   group: pages
   cancel-in-progress: false
@@ -49,14 +49,14 @@ jobs:
         run: |
           set -euo pipefail
           cd web
-          # Moteur copié dans lib/ = version épinglée dans package.json.
+          # Engine copied into lib/ = version pinned in package.json.
           version="$(jq -r .dependencies.playcanvas package.json)"
           banner="$(head -c 200 lib/playcanvas/playcanvas.min.mjs)"
           [[ "$banner" == *"Engine v$version "* ]] \
             || { echo "lib/playcanvas ne correspond pas à playcanvas $version : relancer npm install"; exit 1; }
-          for f in index.html src/main.js lib/playcanvas/scripts/esm/camera-controls.mjs \
+          for f in index.html src/main.js src/ombre-splat.mjs src/ambiance.mjs src/musique.mjs src/navigation.mjs assets/musique/rythme_130.wav \
                    lib/playcanvas/scripts/esm/shadow-catcher.mjs lib/playcanvas/scripts/esm/xr/xr-session.mjs \
-                   assets/mannequins/mpfb_trial1.glb assets/mannequins/mpfb_trial2.glb \
+                   assets/mannequins/mpfb_trial1.glb assets/mannequins/mpfb_trial2.glb assets/mannequins/mpfb_saut.glb assets/mannequins/mpfb_waack.glb \
                    assets/decors/small-garden/meta.json; do
             test -f "$f" || { echo "fichier manquant : web/$f"; exit 1; }
           done
@@ -69,11 +69,11 @@ jobs:
           du -sh .
 
       - name: Préparer le dossier publié
-        # Fichiers de développement (package.json, scripts/) exclus du site. Motifs ancrés (« / »
-        # initial) : lib/playcanvas/scripts/ doit rester publié.
+        # Development files (package.json, scripts/) excluded from the site. Anchored patterns
+        # (leading "/"): lib/playcanvas/scripts/ must stay published.
         run: |
           rsync -a --exclude /node_modules --exclude /assets-test --exclude /scripts --exclude '/package*.json' web/ _site/
-          test -f _site/lib/playcanvas/scripts/esm/camera-controls.mjs
+          test -f _site/lib/playcanvas/scripts/esm/shadow-catcher.mjs
           test ! -e _site/scripts
 
       - name: Configurer Pages

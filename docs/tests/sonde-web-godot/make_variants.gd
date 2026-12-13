@@ -1,16 +1,16 @@
 extends SceneTree
 
-## Mesure des pistes de réduction de poids d'un décor GDGS (piste d) et
-## production des ressources allégées embarquées par les exports de mesure.
+## Measurement of the size-reduction options for a GDGS decor (option d) and
+## production of the lightweight resources embedded by the measurement exports.
 ##
-## Exécution (sans interface) :
-##   godot --headless --path . -s res://probe/make_variants.gd -- <entrée.sog> <sortie_sans_extension> [--full]
-## Produits :
-##   <sortie>.lean.res   GaussianResource sans point_data_float, compressée (Zstd par blocs, FLAG_COMPRESS)
-##   <sortie>.blob       mêmes données en Zstd d'un seul tenant (fichier non-ressource, chargé par probe.gd)
-##   --full : aussi <sortie>.full.z.res (ressource GDGS complète compressée), pour comparaison
-## Mesures affichées : temps de décodage, tailles, ratios de compression du bloc
-## point_data_byte + xyz en Zstd et gzip d'un seul tenant.
+## Execution (headless):
+##   godot --headless --path . -s res://probe/make_variants.gd -- <input.sog> <output_without_extension> [--full]
+## Outputs:
+##   <output>.lean.res   GaussianResource without point_data_float, compressed (block-wise Zstd, FLAG_COMPRESS)
+##   <output>.blob       same data as a single Zstd stream (non-resource file, loaded by probe.gd)
+##   --full: also <output>.full.z.res (full compressed GDGS resource), for comparison
+## Displayed measurements: decoding time, sizes, compression ratios of the
+## point_data_byte + xyz block as a single Zstd and gzip stream.
 
 const SogDecoder := preload("res://addons/gdgs/importers/decoders/sog_decoder.gd")
 const Builder := preload("res://addons/gdgs/importers/builders/gaussian_resource_builder.gd")
@@ -46,8 +46,8 @@ func _init() -> void:
 	_save(res, out + ".lean.res", ResourceSaver.FLAG_COMPRESS)
 	_save_blob(res, out + ".blob")
 
-	# Compression d'un seul tenant (fenêtre longue), pour situer FLAG_COMPRESS
-	# qui compresse par blocs de 4 Kio.
+	# Single-stream compression (long window), as a reference for FLAG_COMPRESS,
+	# which compresses in 4 KiB blocks.
 	var blob: PackedByteArray = res.get("point_data_byte")
 	var xyz_bytes: PackedByteArray = (res.get("xyz") as PackedVector3Array).to_byte_array()
 	var raw_size := blob.size() + xyz_bytes.size()
@@ -65,10 +65,10 @@ func _init() -> void:
 	quit(0)
 
 
-## Blob « GSB1 » : en-tête, taille décompressée (64 bits), puis
-## var_to_bytes({point_count, aabb, point_data_byte, xyz}) compressé en Zstd
-## d'un seul tenant. Rechargement sans boucle GDScript : decompress() puis
-## bytes_to_var(), deux opérations en C++ (voir probe.gd, source « blob: »).
+## "GSB1" blob: header, uncompressed size (64 bits), then
+## var_to_bytes({point_count, aabb, point_data_byte, xyz}) compressed as a single
+## Zstd stream. Reload without a GDScript loop: decompress() then
+## bytes_to_var(), two C++ operations (see probe.gd, "blob:" source).
 func _save_blob(res: Resource, path: String) -> void:
 	var t0 := Time.get_ticks_usec()
 	var payload := var_to_bytes({

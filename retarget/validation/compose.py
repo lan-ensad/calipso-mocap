@@ -1,6 +1,6 @@
-"""Assemblage des planches de validation (Python système, matplotlib).
+"""Assembly of the validation sheets (system Python, matplotlib).
 
-python3 compose.py <dossier_rendus> <metrics.json> <dossier_sortie>
+python3 compose.py <renders_dir> <metrics.json> <output_dir>
 """
 import json
 import os
@@ -14,13 +14,15 @@ import numpy as np
 from PIL import Image
 
 RENDERS, METRICS, OUT = sys.argv[1:4]
-# Nom de la prise déduit du rapport (mpfb_<prise>.metrics.json)
+# Take name derived from the report (mpfb_<take>.metrics.json)
 TRIAL = os.path.basename(METRICS).replace("mpfb_", "").replace(".metrics.json", "")
 os.makedirs(OUT, exist_ok=True)
 data = json.load(open(os.path.join(RENDERS, "planche", "joints.json")))
 joints, right_axes = data["frames"], {k: np.array(v) for k, v in data["right_axes"].items()}
 frames = sorted(int(f) for f in joints)
-FPS = 25
+m = json.load(open(METRICS))
+FPS = m["source"]["fps"]
+DEC = 1 if FPS <= 25 else 2  # decimals of the displayed times
 
 R, L, C = "#d62728", "#1f77b4", "black"
 SEGS = [
@@ -35,7 +37,7 @@ SEGS = [
 
 
 def project(p, view):
-    # Caméras orthographiques centrées sur l'axe vertical z : abscisse = projection sur l'axe droit de l'image.
+    # Orthographic cameras centred on the vertical z axis: abscissa = projection on the right axis of the image.
     return (float(np.dot(p, right_axes[view])), p[2])
 
 
@@ -58,15 +60,14 @@ for i, f in enumerate(frames):
         ax.set_aspect("equal")
         ax.tick_params(labelsize=5)
         lab = "face" if view == "face" else "profil"
-        ax.set_title(f"image {f} ({f / FPS:.1f} s) {lab}", fontsize=6)
+        ax.set_title(f"image {f} ({f / FPS:.{DEC}f} s) {lab}", fontsize=6)
 fig.suptitle(f"{TRIAL} : mannequin MPFB (rendu) et squelette source OpenSim mis à l'échelle et relevé du décalage global "
              "(fil de fer), droite en rouge, gauche en bleu, sol z = 0 ; face : caméra devant le sujet", fontsize=8)
 fig.tight_layout()
 fig.savefig(os.path.join(OUT, f"1_planche_{TRIAL}.png"))
 plt.close(fig)
 
-# --- Courbes de contact et de vitesse des pieds.
-m = json.load(open(METRICS))
+# --- Contact and foot speed curves.
 pf = m["per_frame"]
 n = len(pf["lowest_sole_l"])
 t = np.arange(n) / FPS
@@ -88,7 +89,7 @@ a1.plot(t, np.array(pf["body_min"]) * 100, color="k", lw=0.8, ls=":", label="poi
 a1.axhspan(-1, 1, color="green", alpha=0.12, lw=0, label="±1 cm")
 a1.axhline(0, color="0.3", lw=0.6)
 a1.set_ylabel("hauteur (cm)")
-a1.set_ylim(-10, 25)
+a1.set_ylim(-10, max(25, 130 * max(pf["body_min"])))  # room for the legend above the jumps
 cs = m["contact"]["lowest_sole_stance_m"]
 a1.set_title(f"Hauteur du point de semelle le plus bas (sommets déformés). Appui : médiane {cs['median'] * 100:+.1f} cm, "
              f"p95 {cs['p95'] * 100:+.1f} cm, {m['contact']['stance_within_1cm_pct']} % à ±1 cm ; gris : envol (source)",
@@ -112,11 +113,13 @@ fig.tight_layout()
 fig.savefig(os.path.join(OUT, f"2_courbes_contact_{TRIAL}.png"))
 plt.close(fig)
 
-# --- Gros plans.
+# --- Close-ups.
 gp = os.path.join(RENDERS, "gros_plans")
 files = sorted(f for f in os.listdir(gp) if f.endswith(".png"))
-rows = [[f for f in files if f.startswith("106_")], [f for f in files if f.startswith("177_")],
-        [f for f in files if not f.startswith(("106_", "177_"))]]
+prefixes = [f.split("_", 1)[0] for f in files]
+completes = sorted({p for p in prefixes if prefixes.count(p) >= 6})  # one row per frame seen through six zones
+rows = [[f for f in files if f.startswith(p + "_")] for p in completes]
+rows.append([f for f, p in zip(files, prefixes) if p not in completes])
 ncol = max(len(r) for r in rows)
 fig, axes = plt.subplots(len(rows), ncol, figsize=(2.2 * ncol, 2.45 * len(rows)), dpi=150)
 for i, r in enumerate(rows):
@@ -127,8 +130,14 @@ for i, r in enumerate(rows):
             fr, zone = r[j][:-4].split("_", 1)
             ax.imshow(Image.open(os.path.join(gp, r[j])))
             ax.set_title(f"image {int(fr)} : {zone.replace('_', ' ')}", fontsize=7)
-fig.suptitle("Déformations : 106 bras levés ; 177 accroupi ; dernière ligne : torsions extrêmes de l'avant-bras "
-             "(102 gauche, 202 droit), mains au repos (0), bras en croix (141), fin de prise (248)", fontsize=8)
+TITRES = {
+    "saut": "144 élan (flexion maximale) ; 203 sommet du saut ; dernière ligne : mains au repos (0), "
+            "envol (184), réception (224), amorti (264)",
+}
+CALIPSO = ("106 bras levés ; 177 accroupi ; dernière ligne : torsions extrêmes de l'avant-bras "
+           "(102 gauche, 202 droit), mains au repos (0), bras en croix (141), fin de prise (248)")
+titre = TITRES.get(TRIAL, CALIPSO if TRIAL.startswith("trial") else "images réparties sur la prise")
+fig.suptitle("Déformations : " + titre, fontsize=8)
 fig.tight_layout()
 fig.savefig(os.path.join(OUT, f"3_deformations_{TRIAL}.png"))
 plt.close(fig)

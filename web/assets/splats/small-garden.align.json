@@ -95,12 +95,12 @@
   },
   "mannequin": {
    "position": [
-    -1.08,
-    -0.015,
-    -0.09
+    0.0,
+    0.03,
+    0.0
    ],
-   "yaw_deg": 57.5,
-   "note": "plate-bande de terre nue à gauche de l'image auteur, à 3,7 m de la caméra, libre sur ≈ 1,2 m de rayon"
+   "yaw_deg": 46.9,
+   "note": "centre du jardin : origine de l'alignement, zone dégagée la plus proche du centre de l'emprise (à 0,45 m du centre géométrique, occupé par les massifs), au bord de la terre nue, à 2,7 m de la caméra auteur ; y = terre sous le trèfle (2e à 5e centile des gaussiennes), le pic de densité (0,225) étant le dessus du feuillage"
   }
  }
 }

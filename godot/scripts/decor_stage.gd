@@ -1,30 +1,30 @@
 extends Node3D
 class_name DecorStage
 
-## Décor gaussian splatting actif : chargement asynchrone d'un .sog (SogLoader,
-## sur un fil du WorkerThreadPool), puis nœud GaussianSplatNode placé selon le
-## JSON d'alignement.
+## Active gaussian splatting decor: asynchronous loading of a .sog (SogLoader,
+## on a WorkerThreadPool thread), then a GaussianSplatNode placed according to the
+## alignment JSON.
 ##
-## Ce nœud porte l'échelle commune du décor (`echelle`) ; le nœud splat enfant
-## porte la rotation R et l'origine position + R·centre.
+## This node carries the common decor scale (`echelle`); the child splat node
+## carries the rotation R and the origin position + R·centre.
 ##
-## Étapes d'un changement de décor :
-##   1. libération de l'ancien nœud splat (GDGS vide ses tampons) ;
-##   2. décodage du .sog sur un fil secondaire (interface toujours animée) ;
-##   3. attache du nœud splat ; GDGS l'enregistre à l'image suivante, crée ses
-##      tampons GPU et y envoie les données (fil principal bloqué ≈ 2 à 4 s
-##      pour 5 M de gaussiennes, code de l'addon) ;
-##   4. signal decor_ready trois images après l'attache, une fois l'envoi fait.
-## Un seul décor en mémoire à la fois.
+## Steps of a decor change:
+##   1. release of the previous splat node (GDGS empties its buffers);
+##   2. decoding of the .sog on a secondary thread (interface still animated);
+##   3. attachment of the splat node; GDGS registers it on the next frame, creates its
+##      GPU buffers and uploads the data (main thread blocked ≈ 2 to 4 s
+##      for 5 M gaussians, addon code);
+##   4. decor_ready signal three frames after attachment, once the upload is done.
+## Only one decor in memory at a time.
 
 signal decor_loading(config: DecorConfig)
 signal decor_ready(config: DecorConfig, info: Dictionary)
 signal decor_failed(config: DecorConfig, message: String)
 
-## Images à attendre après l'attache avant de déclarer le décor prêt.
+## Frames to wait after attachment before declaring the decor ready.
 const SETTLE_FRAMES := 3
 
-## Désactiver la voie GPU (test du décodeur GDGS de secours).
+## Disable the GPU path (test of the GDGS fallback decoder).
 @export var allow_gpu_decode := true
 
 var current: DecorConfig
@@ -40,13 +40,13 @@ var _settle_frames := 0
 var _attach_tick := 0
 
 
-## Vrai du début du chargement jusqu'au signal decor_ready.
+## True from the start of loading until the decor_ready signal.
 func is_loading() -> bool:
 	return _task_id >= 0 or _settling != null
 
 
-## Demander l'affichage d'un décor. Pendant un chargement, la dernière demande
-## est mémorisée et servie à la fin du chargement en cours.
+## Request the display of a decor. During a load, the last request
+## is stored and served at the end of the current load.
 func request(config: DecorConfig) -> void:
 	if config == null:
 		return
@@ -99,7 +99,7 @@ func _process(_delta: float) -> void:
 	_attach(config, result)
 
 
-## Servir une demande arrivée pendant le chargement de `loaded` (autre décor).
+## Serve a request received while `loaded` was loading (another decor).
 func _take_pending(loaded: DecorConfig) -> bool:
 	var next := _pending_config
 	_pending_config = null
@@ -115,8 +115,8 @@ func _attach(config: DecorConfig, result: Dictionary) -> void:
 	var splat := GaussianSplatNode.new()
 	splat.name = "Splat"
 	var centre: Vector3 = result["centre"]
-	# Transformation posée avant l'entrée dans l'arbre : base non identité,
-	# GDGS n'applique donc pas sa propre correction d'orientation.
+	# Transform set before entering the tree: non-identity basis,
+	# so GDGS does not apply its own orientation correction.
 	splat.transform = config.get_splat_transform(centre)
 	splat.gaussian = result["resource"]
 	add_child(splat)
@@ -141,7 +141,7 @@ func _finish_settling() -> void:
 	var config := _settling
 	_settling = null
 	var timings: Dictionary = current_info["timings"]
-	# Enregistrement GDGS (différé), création des tampons et premier envoi.
+	# GDGS registration (deferred), buffer creation and first upload.
 	timings["upload_ms"] = (Time.get_ticks_usec() - _attach_tick) / 1000.0
 	var parts: PackedStringArray = []
 	for key in timings:
@@ -159,8 +159,8 @@ func _finish_settling() -> void:
 func _free_splat() -> void:
 	if _splat == null:
 		return
-	# Libération immédiate : le désenregistrement GDGS vide son tampon fusionné
-	# avant l'allocation du décor suivant.
+	# Immediate release: the GDGS unregistration empties its merged buffer
+	# before the next decor is allocated.
 	remove_child(_splat)
 	_splat.free()
 	_splat = null

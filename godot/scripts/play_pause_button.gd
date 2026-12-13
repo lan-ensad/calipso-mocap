@@ -1,8 +1,8 @@
 extends Button
 class_name PlayPauseButton
 
-## Bouton rond lecture/pause. L'icône est dessinée (triangle ou deux barres)
-## pour ne dépendre d'aucun glyphe de police, y compris en web et en VR.
+## Round play/pause button. The icon is drawn (triangle or two bars)
+## so as not to depend on any font glyph, including on the web and in VR.
 
 @export var playing := false:
 	set(value):
@@ -13,7 +13,7 @@ class_name PlayPauseButton
 
 
 func _ready() -> void:
-	# Pas de focus : la touche Espace reste gérée par la scène, sans double bascule.
+	# No focus: the Space key stays handled by the scene, without a double toggle.
 	focus_mode = Control.FOCUS_NONE
 	var radius := int(minf(custom_minimum_size.x, custom_minimum_size.y) * 0.5)
 	add_theme_stylebox_override("normal", _round_box(Color(0.0, 0.0, 0.0, 0.45), radius))
@@ -31,7 +31,7 @@ func _draw() -> void:
 		draw_rect(Rect2(c + Vector2(-s * 0.85, -s), bar), icon_color)
 		draw_rect(Rect2(c + Vector2(s * 0.30, -s), bar), icon_color)
 	else:
-		# Triangle légèrement décalé vers la droite pour un centrage optique.
+		# Triangle slightly shifted to the right for optical centering.
 		var o := c + Vector2(s * 0.2, 0.0)
 		draw_colored_polygon(PackedVector2Array([
 			o + Vector2(-s * 0.8, -s),

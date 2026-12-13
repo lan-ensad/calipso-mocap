@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Rendus de contrôle (EEVEE, 8 échantillons, 640 × 640) de chaque décor mis à l'échelle.
+"""Check renders (EEVEE, 8 samples, 640 × 640) of each scaled scene.
 
-Usage : tools/echelle/rendus_controle.py <dossier_sortie> [nom ...]
-        variable BLENDER : exécutable Blender 5.3 (défaut : ~/Applications/Blender/stable/…/blender)
+Usage: tools/echelle/rendus_controle.py <output_dir> [name ...]
+       variable BLENDER: Blender 5.3 executable (default: ~/Applications/Blender/stable/…/blender)
 
-Pour chaque décor, deux images lues depuis les alignements écrits par
-ecrire_alignements.py :
-  <nom>_auteur.png     caméra auteur, mannequin à sa position et son yaw, soleil et ombre ;
-  <nom>_reference.png  caméra de contrôle près de l'objet de référence.
-Capitole : barres rouges de 1,66 m (main, posée sur le piédestal) et 2,60 m (tête,
-posée sous le buste), à l'échelle retenue.
-Les bibliothèques blender/splats/<nom>.blend sont ouvertes sans être enregistrées.
+For each scene, two images, read from the alignments written by
+ecrire_alignements.py:
+  <name>_auteur.png     author camera, mannequin at its position and yaw, sun and shadow;
+  <name>_reference.png  check camera near the reference object.
+Capitoline: red bars of 1.66 m (hand, standing on the pedestal) and 2.60 m (head,
+standing under the bust), at the selected scale.
+The libraries blender/splats/<name>.blend are opened without being saved.
 """
 import json
 import math
@@ -24,7 +24,7 @@ from ecrire_alignements import local_floor
 
 BLENDER = os.environ.get("BLENDER", str(pathlib.Path.home() / "Applications/Blender/stable/"
                                         "blender-5.3.0-stable.02f0899d78e3/blender"))
-# Caméras de contrôle en mètres monde (après mise à l'échelle) ; mannequin_xz = None : position retenue.
+# Check cameras in world meters (after scaling); mannequin_xz = None: selected position.
 CONTROLE = {
     "capitoline-courtyard": {
         "mannequin_xz": (-8.0, -6.2),

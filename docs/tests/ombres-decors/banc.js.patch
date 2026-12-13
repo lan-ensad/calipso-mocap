@@ -1,0 +1,75 @@
+--- a/web/src/main.js
++++ b/web/src/main.js
+@@ -104,7 +104,7 @@
+ const budget2d = params.has('budget') ? parseInt(params.get('budget'), 10) || BUDGETS[profil] : BUDGETS[profil];
+ const lodMin = params.has('lodmin') ? Math.max(0, parseInt(params.get('lodmin'), 10) || 0) : (profil === 'ordinateur' ? 0 : 1);
+ const finEnBoucle = params.get('fin') !== 'arret';
+-const modeOmbre = ['plan', 'aucune'].includes(params.get('ombre')) ? params.get('ombre') : 'splat';
++const modeOmbre = ['plan', 'aucune', 'proxy', 'hauteur'].includes(params.get('ombre')) ? params.get('ombre') : 'splat';
+ const showUi = params.get('ui') !== '0';
+ const showHud = showUi && (params.get('hud') ?? '0') !== '0';
+ const inputEnabled = params.get('input') !== '0';
+@@ -325,7 +325,7 @@
+         type: 'directional',
+         color: new pc.Color(1, 0.98, 0.95),
+         intensity: 1.2,
+-        castShadows: modeOmbre === 'plan',
++        castShadows: ['plan', 'proxy'].includes(modeOmbre),
+         shadowDistance: 14,
+         shadowResolution: 2048,
+         shadowIntensity: LUMIERE_DEFAUT.force_ombre,
+@@ -397,6 +397,38 @@
+     // input=0 ou rotation automatique : caméra pilotée par le seul script.
+     if (spinSpeed !== 0 || !inputEnabled) controls.enabled = false;
+ 
++    // Banc, ombre=hauteur : rouge = hauteur du décor visible au-dessus du sol (0 à 1 m), vert = 1.
++    if (modeOmbre === 'hauteur') {
++        app.scene.gsplat.material.getShaderChunks(pc.SHADERLANGUAGE_GLSL).set('gsplatModifyVS', `
++            uniform float uSolY;
++            void modifySplatCenter(inout vec3 center) {}
++            void modifySplatRotationScale(vec3 o, vec3 m, inout vec4 r, inout vec3 s) {}
++            void modifySplatColor(vec3 center, inout vec4 color) { color.rgb = vec3(clamp(center.y - uSolY, 0.0, 1.0), 1.0, 0.0); }`);
++        app.on('prerender', () => {
++            app.scene.gsplat.material.setParameter('uSolY', mannequin.getPosition().y);
++            app.scene.gsplat.material.update();
++        });
++    }
++    // Banc, ombre=proxy : maillage substitut (proxy.py), prépasse de profondeur puis attrapeur.
++    const chargerProxy = async (id, al) => {
++        const a = await loadAsset(app, `proxy-${id}`, 'container', `proxy3cm/${id}.collision.glb`).promise;
++        const proxy = new pc.Entity('proxy');
++        const prof = a.resource.instantiateRenderEntity({ castShadows: false, layers: [shadowLayer.id] });
++        const rec = a.resource.instantiateRenderEntity({ castShadows: false, receiveShadows: true, layers: [shadowLayer.id] });
++        const pm = new pc.StandardMaterial();
++        pm.redWrite = pm.greenWrite = pm.blueWrite = pm.alphaWrite = false;
++        pm.depthWrite = true; pm.blendType = pc.BLEND_NORMAL; pm.useLighting = false; pm.update();
++        const cm = new pc.StandardMaterial();
++        cm.blendType = pc.BLEND_MULTIPLICATIVE; cm.shadowCatcher = true; cm.useSkybox = false; cm.depthWrite = false;
++        cm.diffuse.set(0, 0, 0); cm.specular.set(0, 0, 0); cm.update();
++        for (const r of prof.findComponents('render')) for (const mi of r.meshInstances) { mi.material = pm; mi.drawBucket = 252; }
++        for (const r of rec.findComponents('render')) for (const mi of r.meshInstances) { mi.material = cm; mi.drawBucket = 100; }
++        proxy.addChild(prof); proxy.addChild(rec);
++        proxy.setLocalPosition(...al.position);
++        decorRoot.addChild(proxy);
++        log(`[ombre] proxy ${id}`);
++    };
++
+     // --- État ---------------------------------------------------------------------------------
+     const state = {
+         decor: findDecor(params.get('decor')) ?? DECORS[0],
+@@ -588,6 +620,7 @@
+         mannequin.setEulerAngles(0, al.mannequin.yaw, 0);
+         catcher.setPosition(mx, my + 0.003, mz);
+         setSun(al.lumiere);
++        if (modeOmbre === 'proxy') chargerProxy(d.id, al);
+         setCredits(al);
+         setView(state.view);
+         log(`[decor] align id=${d.id} echelle=${scale} position=${al.position.join(',')} ` +
+@@ -1007,6 +1040,7 @@
+ 
+     // Exposer l'application et quelques commandes pour le débogage et les tests automatisés.
+     window.app = app;
++    window.T = { pc, app, camera, controls, mannequin, state, ombreSplat, get model() { return model; }, get align() { return state.align; } };
+     window.integration = {
+         setDecor, setTrial, setView, setPlaying,
+         get etat() {

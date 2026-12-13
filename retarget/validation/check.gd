@@ -1,4 +1,4 @@
-# Vérification sans interface du GLB importé : animation, durée, os, hauteur, poses échantillonnées.
+# Headless check of the imported GLB: animation, duration, bones, height, sampled poses.
 extends SceneTree
 
 func _initialize() -> void:

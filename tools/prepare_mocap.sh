@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Construction de la session Pose2Sim à partir des données CALIPSO brutes.
+# Build the Pose2Sim session from the raw CALIPSO data.
 #
-# Arborescence produite (format « batch » attendu par Pose2Sim) :
+# Resulting tree ("batch" layout expected by Pose2Sim):
 #   mocap/calipso/
-#   ├── Config.toml              copie du Config.toml fourni (session)
-#   ├── calibration/             Calib_qualisys.toml déjà converti + .qca source
-#   ├── trial1/Config.toml       surcharge minimale, hérite de la session
-#   ├── trial1/videos/*.avi      liens symboliques vers data/raw
+#   ├── Config.toml              copy of the provided Config.toml (session)
+#   ├── calibration/             Calib_qualisys.toml already converted + source .qca
+#   ├── trial1/Config.toml       minimal override, inherits from the session
+#   ├── trial1/videos/*.avi      symbolic links to data/raw
 #   └── trial2/...
 #
-# Ne jamais renommer les vidéos : Pose2Sim apparie dossiers de pose et caméras
-# via le dernier nombre du nom (numéro de série Miqus), et la calibration via
-# l'ordre naturel des noms de caméras (mêmes numéros de série).
+# Never rename the videos: Pose2Sim pairs pose directories and cameras
+# through the last number of the name (Miqus serial number), and the calibration
+# through the natural order of the camera names (same serial numbers).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -21,7 +21,7 @@ SESSION="$ROOT/mocap/calipso"
 [[ -d "$SRC" ]] || { echo "Données absentes : lancer d'abord tools/fetch_data.sh calipso" >&2; exit 1; }
 
 mkdir -p "$SESSION/calibration"
-# Copier sans écraser : les fichiers de session peuvent avoir été ajustés.
+# Copy without overwriting: the session files may have been tuned.
 cp --update=none "$SRC/Config.toml" "$SESSION/Config.toml"
 cp --update=none "$SRC/calibration/Calib_qualisys.toml" "$SRC/calibration/calibration.qca.txt" "$SESSION/calibration/"
 

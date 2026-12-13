@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Carte d'espace libre pour poser le mannequin, après mise à l'échelle.
+"""Free-space map for placing the mannequin, after scaling.
 
-Usage : tools/echelle/espace_libre.py <nom> <echelle> <sortie.png> [x z ...]
-        (x z : positions retenues à marquer, mètres monde)
+Usage: tools/echelle/espace_libre.py <name> <scale> <output.png> [x z ...]
+       (x z: selected positions to mark, world meters)
 
-Colonnes de 10 cm : occupée si au moins 3 gaussiennes opaques (> 0,3) entre
-0,3 et 1,9 m au-dessus du sol local (sol = 2e centile des gaussiennes basses
-de la colonne et de ses voisines, borné à ±0,5 m de y = 0). Carte = distance au plus proche obstacle,
-zone hachurée = mannequin entier (pieds et tête) dans le champ de la caméra
-auteur. Liste les meilleurs points : distance à l'obstacle maximale, dans le
-champ, à 3–10 m de la caméra.
+10 cm columns: occupied if at least 3 opaque gaussians (> 0.3) lie between
+0.3 and 1.9 m above the local floor (floor = 2nd percentile of the low gaussians
+of the column and its neighbors, clamped to ±0.5 m around y = 0). Map = distance to the nearest obstacle,
+hatched area = whole mannequin (feet and head) in the field of view of the author
+camera. Lists the best points: maximum distance to obstacles, in the
+field of view, 3–10 m from the camera.
 """
 import math
 import sys
@@ -35,14 +35,14 @@ def main():
     zs = np.arange(lo[2], hi[2] + CELL, CELL)
     ix = np.clip(((p[:, 0] - xs[0]) / CELL).astype(int), 0, len(xs) - 1)
     iz = np.clip(((p[:, 2] - zs[0]) / CELL).astype(int), 0, len(zs) - 1)
-    # Sol local : bas des gaussiennes proches de y = 0, lissé sur 5×5 colonnes.
+    # Local floor: bottom of the gaussians near y = 0, smoothed over 5×5 columns.
     low = np.abs(p[:, 1]) < 0.5
     floor = np.full((len(zs), len(xs)), np.nan)
     order = np.argsort(p[low, 1])
     li, lk, ly = iz[low][order], ix[low][order], p[low, 1][order]
     cnt = np.zeros_like(floor)
     np.add.at(cnt, (li, lk), 1)
-    # 2e centile approché : valeur de rang 2 % dans chaque colonne (tri global puis premier rang atteint).
+    # Approximate 2nd percentile: value at rank 2 % in each column (global sort, then first rank reached).
     rank = np.zeros_like(floor)
     for a, b, y in zip(li, lk, ly):
         rank[a, b] += 1

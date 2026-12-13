@@ -1,20 +1,20 @@
 extends Node3D
 
-## Scène sonde pour l'export web de GDGS : décor splat, caméra en orbite lente
-## (relance du tri à chaque image), Label FPS et lignes « [perf] » dans la
-## console toutes les `period` secondes.
+## Probe scene for the GDGS web export: splat decor, slowly orbiting camera
+## (sort triggered again every frame), FPS Label and "[perf]" lines in the
+## console every `period` seconds.
 ##
-## Paramètres : requête d'URL sur le web (index.html?src=...&orbit=...), sinon
-## arguments utilisateur en bureau (godot --path . -- src=... orbit=...).
-##   src=<chemin>       GaussianResource à charger (.sog importé ou .res) ;
-##   src=raw:<chemin>   .sog brut décodé à l'exécution (décodeur + builder GDGS) ;
-##   src=blob:<chemin>  blob Zstd produit par make_variants.gd (decompress + bytes_to_var) ;
-##   orbit=<deg/s>      vitesse d'orbite (défaut 6 : un tour par minute) ;
-##   period=<s>         période des mesures (défaut 2) ;
-##   lean=0|1           libérer point_data_float, inutile au backend Raster (défaut 1) ;
-##   bench=0|1          chronométrer un tri complet sur le fil principal (défaut 1) ;
-##   quit=<s>           quitter après ce délai (mesures automatisées en bureau) ;
-##   shot=<fichier.png> capture du viewport au moment de quitter (bureau).
+## Parameters: URL query on the web (index.html?src=...&orbit=...), otherwise
+## user arguments on desktop (godot --path . -- src=... orbit=...).
+##   src=<path>         GaussianResource to load (imported .sog or .res);
+##   src=raw:<path>     raw .sog decoded at runtime (GDGS decoder + builder);
+##   src=blob:<path>    Zstd blob produced by make_variants.gd (decompress + bytes_to_var);
+##   orbit=<deg/s>      orbit speed (default 6: one turn per minute);
+##   period=<s>         measurement period (default 2);
+##   lean=0|1           free point_data_float, not needed by the Raster backend (default 1);
+##   bench=0|1          time a full sort on the main thread (default 1);
+##   quit=<s>           quit after this delay (automated desktop measurements);
+##   shot=<file.png>    viewport capture when quitting (desktop).
 
 const SogDecoder := preload("res://addons/gdgs/importers/decoders/sog_decoder.gd")
 const Builder := preload("res://addons/gdgs/importers/builders/gaussian_resource_builder.gd")
@@ -22,8 +22,8 @@ const Selector := preload("res://addons/gdgs/runtime/render/backend/gaussian_bac
 const Sorter := preload("res://addons/gdgs/runtime/render/raster/raster_sorter.gd")
 const GaussianResourceScript := preload("res://addons/gdgs/runtime/resources/gaussian_resource.gd")
 
-# Sources essayées dans l'ordre quand `src` est absent : la première présente
-# dans l'export gagne (chaque préréglage d'export n'en embarque qu'une).
+# Sources tried in order when `src` is absent: the first one present
+# in the export wins (each export preset embeds only one).
 const DEFAULT_SOURCES := [
 	"res://assets/decors/small-garden.sog",
 	"res://probe_data/small-garden.lean.res",
@@ -35,9 +35,9 @@ const DEFAULT_SOURCES := [
 	"raw:res://probe_data/small-garden-300k.sog",
 ]
 
-# Repère aligné (sol à y = 0) : rotation de 180° autour de Z, puis translation.
+# Aligned frame (ground at y = 0): 180° rotation around Z, then translation.
 const SPLAT_ORIGIN := Vector3(1.1761, -6.0622, 1.1628)
-# Caméra de référence.
+# Reference camera.
 const CAM_POS := Vector3(3.998, 2.509, 3.741)
 const CAM_TARGET := Vector3(0.955, 1.243, 0.502)
 const CAM_FOV := 75.0
@@ -94,7 +94,7 @@ func _ready() -> void:
 	if OS.has_feature("web"):
 		_probe_webxr()
 
-	# Afficher une image « chargement » avant le décodage bloquant.
+	# Show a "loading" frame before the blocking decode.
 	await get_tree().process_frame
 	await get_tree().process_frame
 
@@ -112,12 +112,12 @@ func _ready() -> void:
 	var t0 := Time.get_ticks_usec()
 	_splat = GaussianSplatNode.new()
 	_splat.name = "Decor"
-	# Basis non identité : GDGS ne réapplique pas sa correction d'orientation.
+	# Non-identity Basis: GDGS does not reapply its orientation correction.
 	_splat.transform = Transform3D(Basis(Vector3.BACK, PI), SPLAT_ORIGIN)
 	_splat.set("gaussian", gaussian)
 	add_child(_splat)
-	# L'enregistrement auprès du backend (textures de données) est différé :
-	# attendre deux images pour le chronométrer.
+	# Registration with the backend (data textures) is deferred:
+	# wait two frames to time it.
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var setup_ms := (Time.get_ticks_usec() - t0) / 1000.0
@@ -185,13 +185,13 @@ func _load_gaussian(src: String) -> Resource:
 		_timings = "load=%.0fms" % load_ms
 		print("[perf] source=%s load_ms=%.0f t_ms=%d" % [src, load_ms, Time.get_ticks_msec()])
 	if res != null and _params.get("lean", "1") != "0":
-		# Le backend Raster lit seulement point_data_byte et xyz.
+		# The Raster backend only reads point_data_byte and xyz.
 		res.set("point_data_float", PackedFloat32Array())
 	return res
 
 
-## Charger un blob « GSB1 » : lecture, décompression Zstd et désérialisation,
-## sans boucle par splat (tout en C++).
+## Load a "GSB1" blob: read, Zstd decompression and deserialization,
+## without a per-splat loop (all in C++).
 func _load_blob(path: String) -> Resource:
 	var t0 := Time.get_ticks_usec()
 	var bytes := FileAccess.get_file_as_bytes(path)
@@ -233,7 +233,7 @@ func _build_camera() -> void:
 	_orbit_angle = atan2(offset.z, offset.x)
 	_place_camera()
 
-	# Origine XR au sol, sous la caméra de référence, tournée vers la cible.
+	# XR origin on the ground, below the reference camera, facing the target.
 	_xr_origin = XROrigin3D.new()
 	add_child(_xr_origin)
 	_xr_origin.global_position = Vector3(CAM_POS.x, 0.0, CAM_POS.z)
@@ -268,8 +268,8 @@ func _build_ui() -> void:
 
 
 func _process(delta: float) -> void:
-	# Durée d'image en horloge murale : le `delta` de Godot est plafonné
-	# (150 ms observés), ce qui surestimerait les fps des images lentes.
+	# Frame duration on the wall clock: Godot's `delta` is capped
+	# (150 ms observed), which would overestimate the fps of slow frames.
 	var now := Time.get_ticks_usec()
 	var dt := delta if _last_tick == 0 else (now - _last_tick) / 1000000.0
 	_last_tick = now
@@ -295,7 +295,7 @@ func _process(delta: float) -> void:
 		get_tree().quit()
 
 
-## Compter les tris terminés : le double tampon du job GDGS bascule à chaque tri.
+## Count the completed sorts: the double buffer of the GDGS job flips on every sort.
 func _track_sorts() -> void:
 	if _backend == null:
 		return
@@ -338,8 +338,8 @@ func _report() -> void:
 	_win_sorts = 0
 
 
-## Chronométrer un tri complet de GDGS sur le fil principal (coût brut du tri
-## GDScript, hors parallélisme du WorkerThreadPool).
+## Time a full GDGS sort on the main thread (raw cost of the GDScript
+## sort, without the WorkerThreadPool parallelism).
 func _run_sort_bench() -> void:
 	_bench_done = true
 	if _splat == null:
@@ -377,7 +377,7 @@ func _on_session_supported(mode: String, supported: bool) -> void:
 
 
 func _on_vr_pressed() -> void:
-	# Appel obligatoirement issu d'un geste utilisateur (exigence WebXR).
+	# Call that must come from a user gesture (WebXR requirement).
 	_webxr.set("session_mode", "immersive-vr")
 	_webxr.set("requested_reference_space_types", "local-floor, local")
 	_webxr.set("required_features", "local")

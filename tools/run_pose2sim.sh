@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Lancer Pose2Sim sur la session CALIPSO avec l'environnement .venv du projet.
+# Run Pose2Sim on the CALIPSO session with the project's .venv environment.
 #
-# Usage : tools/run_pose2sim.sh [trial1|trial2]
-#   sans argument : les deux essais (mode lot, depuis le dossier de session) ;
-#   avec un essai : cet essai seul (calibration lue dans le dossier parent).
+# Usage: tools/run_pose2sim.sh [trial1|trial2]
+#   no argument: both trials (batch mode, from the session directory);
+#   with a trial: that trial only (calibration read from the parent directory).
 #
-# Étapes sautées :
-#   - calibration : Calib_qualisys.toml déjà converti depuis calibration.qca.txt ;
-#   - synchronisation : caméras Miqus synchronisées matériellement par Qualisys.
+# Skipped steps:
+#   - calibration: Calib_qualisys.toml already converted from calibration.qca.txt;
+#   - synchronization: Miqus cameras hardware-synchronized by Qualisys.
 #
-# Prérequis (une fois) :
+# Requirements (once):
 #   uv venv .venv --python 3.12
 #   uv pip install --python .venv -r mocap/requirements.txt
 set -euo pipefail

@@ -88,10 +88,18 @@
    "fov_vertical_deg": 90
   },
   "lumiere": {
-   "elevation_deg": 55,
-   "azimut_deg": 140,
-   "force_ombre": 0.25,
-   "note": "lumière diffuse : grandes baies voilées derrière le canapé (+Z) et corniches lumineuses ; ombrage du mobilier presque uniforme (|k|/k0 ≈ 0,1), pas de direction marquée ; azimut choisi à l'arrière gauche de la caméra auteur pour éclairer la face du mannequin, ombre faible portée derrière lui vers la droite"
+   "elevation_deg": 28,
+   "azimut_deg": -13.5,
+   "force_ombre": 0.52,
+   "penombre": 0.4,
+   "directe": [
+    0.62,
+    0.58,
+    0.52
+   ],
+   "environnement": "apartment-07.env.png",
+   "environnement_gain": 2.5,
+   "note": "soleil voilé entrant par la baie derrière le canapé (+Z) : azimut lu sur les bandes de soleil du tapis et du parquet (13,5° par rapport à l'axe Z), hauteur d'après l'ombre de la banquette (0,445 m de haut, 0,83 m d'ombre) ; source directe calée pour que le dos du mannequin au soleil reste moins clair que le canapé blanc ; force d'ombre calée sur le parquet (ombres des chaises) ; ambiante lue dans le panorama du décor"
   },
   "mannequin": {
    "position": [

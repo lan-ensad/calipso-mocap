@@ -1,19 +1,19 @@
-"""Construction d'une bibliothèque .blend pour une scène gaussian splat.
+"""Build a .blend library for a gaussian splat scene.
 
-Exécution (Blender 5.3+, sans interface) :
+Run (Blender 5.3+, headless):
   blender -b --factory-startup --python tools/blender/build_splat_lib.py -- \
-      <dossier_scene> <sortie.blend> <sortie.align.json>
+      <scene_dir> <output.blend> <output.align.json>
 
-Contenu produit :
-  Collection SPLAT_<nom>
-  ├── <nom>_root      empty portant l'alignement (rotation, sol à z=0, centrage)
-  │   ├── <nom>_splat nuage de gaussiennes importé du .spz, données intactes
-  │   └── <nom>_cam   caméra initiale définie par l'auteur (viewer.json)
+Produced contents:
+  Collection SPLAT_<name>
+  ├── <name>_root      empty carrying the alignment (rotation, ground at z=0, centring)
+  │   ├── <name>_splat gaussian cloud imported from the .spz, data intact
+  │   └── <name>_cam   initial camera defined by the author (viewer.json)
 
-Convention : les données SOG brutes suivent la convention 3DGS (Y vers le bas) ;
-le lecteur SuperSplat les affiche après une rotation de 180° autour de son axe Z.
-Après wm.spz_import (Y-up -> Z-up), une rotation de 180° autour de l'axe Y de
-Blender redonne exactement le cadrage du lecteur SuperSplat.
+Convention: the raw SOG data follows the 3DGS convention (Y down);
+the SuperSplat viewer displays it after a 180° rotation around its Z axis.
+After wm.spz_import (Y-up -> Z-up), a 180° rotation around the Blender Y axis
+gives back exactly the framing of the SuperSplat viewer.
 """
 import json
 import math
@@ -24,7 +24,7 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
-# Métadonnées des scènes (cf. docs/sources.md).
+# Scene metadata (see docs/sources.md).
 SCENES = {
     "5ab604fa": ("Capitoline Museum Courtyard", "David Fletcher (artfletch)"),
     "108dd868": ("Small Garden", "SteveB (scbenoit)"),
@@ -36,11 +36,11 @@ ROT_ROOT = (0.0, math.pi, 0.0)
 
 
 def read_attr(data, name, width):
-    """Lire un attribut de point en tableau numpy (n, width)."""
+    """Read a point attribute into a numpy array (n, width)."""
     n = len(data.points)
     buf = np.empty(n * width, dtype=np.float32)
     attr = data.attributes[name]
-    # Le nom du champ dépend du type d'attribut : essayer les variantes connues.
+    # The field name depends on the attribute type: try the known variants.
     for key in ("vector", "value", "color"):
         try:
             attr.data.foreach_get(key, buf)
@@ -51,17 +51,17 @@ def read_attr(data, name, width):
 
 
 def box3(a):
-    """Somme glissante 3×3 (empreinte d'environ 0,75 m avec des cellules de 0,25 m)."""
+    """3×3 sliding sum (footprint of about 0.75 m with 0.25 m cells)."""
     p = np.pad(a, 1)
     return sum(p[i:i + a.shape[0], j:j + a.shape[1]] for i in range(3) for j in range(3))
 
 
 def find_free_spot(p, floor, pmin, pmax, center, cell=0.25):
-    """Trouver le point dégagé le plus proche du centre pour poser un personnage.
+    """Find the clear spot closest to the centre to place a character.
 
-    Critères par cellule de la grille XY : sol présent (gaussiennes à ±15 cm du
-    sol estimé) et peu d'obstacles entre 0,3 m et 1,9 m au-dessus. Retourne
-    (x, y, nombre d'obstacles) ; le centre si aucun candidat.
+    Criteria per XY grid cell: floor present (gaussians within ±15 cm of the
+    estimated floor) and few obstacles between 0.3 m and 1.9 m above. Returns
+    (x, y, obstacle count); the centre if there is no candidate.
     """
     xs = np.arange(pmin[0], pmax[0] + cell, cell)
     ys = np.arange(pmin[1], pmax[1] + cell, cell)
@@ -82,13 +82,13 @@ def find_free_spot(p, floor, pmin, pmax, center, cell=0.25):
 
 
 def estimate_floor(q, opacity, cx, cy, radii=(1.5, 3.0, 6.0, 1e9)):
-    """Estimer la hauteur du sol au point d'origine (cx, cy), repère tourné Z-up.
+    """Estimate the floor height at the origin point (cx, cy), rotated Z-up frame.
 
-    Retenir les gaussiennes opaques d'une colonne autour du point (rayon élargi
-    si trop peu de points), lisser l'histogramme vertical (pas de 2 cm), puis
-    prendre le pic dense (>= 50 % du maximum) le plus bas de la moitié basse.
-    Le pic le plus dense seul échoue sur les intérieurs meublés (dessus de
-    tables, assises) et sur les sols en pente.
+    Keep the opaque gaussians of a column around the point (radius widened
+    if there are too few points), smooth the vertical histogram (2 cm step), then
+    take the lowest dense peak (>= 50 % of the maximum) of the lower half.
+    The densest peak alone fails on furnished interiors (table tops,
+    seats) and on sloping floors.
     """
     p = q[opacity > 0.5]
     d2 = (p[:, 0] - cx) ** 2 + (p[:, 1] - cy) ** 2
@@ -111,7 +111,7 @@ def main():
     sid, name = scene_dir.name.split("_", 1)
     title, author = SCENES.get(sid, (name, "inconnu"))
 
-    # Fichier vierge, unités en mètres.
+    # Blank file, units in metres.
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o)
     for c in list(bpy.data.collections):
@@ -122,7 +122,7 @@ def main():
     coll = bpy.data.collections.new(f"SPLAT_{name}")
     sc.collection.children.link(coll)
 
-    # Import natif du .spz.
+    # Native .spz import.
     before = set(bpy.data.objects)
     bpy.ops.wm.spz_import(filepath=str(scene_dir / f"{name}.spz"))
     splat = next(o for o in bpy.data.objects if o not in before)
@@ -131,11 +131,11 @@ def main():
         c.objects.unlink(splat)
     coll.objects.link(splat)
 
-    # Positions et opacité, passées dans le repère tourné.
+    # Positions and opacity, moved into the rotated frame.
     p = read_attr(splat.data, "position", 3)
     base = read_attr(splat.data, "radiance:base", 4)
     opacity = base[:, 3]
-    if opacity.min() < 0 or opacity.max() > 1:  # logit éventuel
+    if opacity.min() < 0 or opacity.max() > 1:  # possible logit
         opacity = 1 / (1 + np.exp(-opacity))
     rot = np.array(Matrix.Rotation(math.pi, 3, "Y"))
     q = p @ rot.T
@@ -143,7 +143,7 @@ def main():
     opaque = q[opacity > 0.5]
     pmin, pmax = np.percentile(opaque, 2, axis=0), np.percentile(opaque, 98, axis=0)
     c0 = (float((pmin[0] + pmax[0]) / 2), float((pmin[1] + pmax[1]) / 2))
-    # Sol global, puis zone libre la plus proche du centre, puis sol local à cet endroit.
+    # Global floor, then the clear area closest to the centre, then the local floor at that spot.
     floor0 = estimate_floor(q, opacity, *c0, radii=(1e9,))[0]
     cx, cy, obstruction = find_free_spot(opaque, floor0, pmin, pmax, c0)
     floor, floor_count, central_count, floor_radius = estimate_floor(q, opacity, cx, cy)
@@ -154,13 +154,13 @@ def main():
     root.location = (-cx, -cy, -floor)
     coll.objects.link(root)
     splat.parent = root
-    # Recalculer matrix_world (non mis à jour automatiquement sans interface).
+    # Recompute matrix_world (not updated automatically when headless).
     bpy.context.view_layer.update()
     for k, v in {"titre": title, "auteur": author, "licence": "CC BY 4.0",
                  "source": f"https://superspl.at/scene/{sid}", "gaussiennes": len(p)}.items():
         root[k] = v
 
-    # Caméra de l'auteur : repère du lecteur (Y-up) -> Blender (Z-up), puis alignement.
+    # Author camera: viewer frame (Y-up) -> Blender (Z-up), then alignment.
     offset = Vector(root.location)
     cam_info = None
     viewer = scene_dir / "viewer.json"
@@ -180,7 +180,7 @@ def main():
         cam_info = {"position": [round(v, 4) for v in pos], "target": [round(v, 4) for v in tgt],
                     "fov_vertical_deg": ini.get("fov")}
 
-    # Pas de sauvegarde .blend1 : fichiers volumineux et régénérables.
+    # No .blend1 backup: large, regenerable files.
     bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=str(out_blend), compress=False)
 

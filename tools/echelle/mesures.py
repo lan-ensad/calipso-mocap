@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Mesures d'objets de taille connue dans les décors alignés (échelle 1) et échelles déduites.
+"""Measurements of objects of known size in the aligned scenes (scale 1) and derived scales.
 
-Usage : tools/echelle/mesures.py [dossier_figures]
+Usage: tools/echelle/mesures.py [figures_dir]
 
-Toutes les hauteurs sont lues dans le repère aligné non mis à l'échelle
-(Y vers le haut, sol à y ≈ 0), gaussiennes d'opacité > 0,3.
-  - sommet : centile élevé (99,5 %) des gaussiennes d'une boîte serrée sur l'objet ;
-  - surface : pic de l'histogramme des hauteurs (pas de 5 mm, lissé sur 3 classes)
-    dans une boîte posée sur un plateau, une assise ou un sol ;
-  - base lue : limite lue sur un profil de largeur par tranches (rupture entre
-    socle et fragment, corniche de piédestal), valeur notée en clair avec sa
-    justification ;
-  - Panthéon : cercle ajusté (moindres carrés, rejet itératif) sur les parois
-    de la rotonde par tranches de hauteur, et hauteur du bord de l'oculus.
-Échelle d'une référence = taille réelle / taille mesurée.
-Avec un dossier en argument, écrire aussi les figures de mesure (JPG).
+All heights are read in the aligned, unscaled frame
+(Y up, floor at y ≈ 0), gaussians with opacity > 0.3.
+  - top: high percentile (99.5 %) of the gaussians in a box tight around the object;
+  - surface: peak of the height histogram (5 mm step, smoothed over 3 bins)
+    in a box laid on a tabletop, a seat or a floor;
+  - read base: limit read on a width profile by slices (break between
+    plinth and fragment, pedestal cornice), value written out with its
+    justification;
+  - Pantheon: circle fitted (least squares, iterative rejection) on the walls
+    of the rotunda by height slices, and height of the oculus rim.
+Scale of a reference = real size / measured size.
+With a directory as argument, also write the measurement figures (JPG).
 """
 import pathlib
 import sys
@@ -43,7 +43,7 @@ def in_box(p, b):
     return np.all((p >= lo) & (p <= hi), axis=1)
 
 
-def sommet(name, b, q=99.5):
+def top_height(name, b, q=99.5):
     p = world(name)["p"]
     return float(np.percentile(p[in_box(p, b), 1], q))
 
@@ -57,8 +57,8 @@ def surface(name, b, step=0.005):
     return float((e[i] + e[i + 1]) / 2)
 
 
-def cercle(name, y0, y1, rmin):
-    """Ajuster un cercle horizontal (x, z) aux gaussiennes de la tranche [y0, y1]."""
+def fit_circle(name, y0, y1, rmin):
+    """Fit a horizontal circle (x, z) to the gaussians of the slice [y0, y1]."""
     p = world(name)["p"]
     s = (p[:, 1] > y0) & (p[:, 1] < y1) & (np.hypot(p[:, 0], p[:, 2]) > rmin)
     x, z = p[s, 0].astype(float), p[s, 2].astype(float)
@@ -72,37 +72,37 @@ def cercle(name, y0, y1, rmin):
     return float(c[0]), float(c[1]), float(r)
 
 
-# Références : (scène, libellé, valeur réelle en m, source, mesure en m à l'échelle 1, détail).
+# References: (scene, label, real value in m, source, measurement in m at scale 1, detail).
 def references():
     refs = []
     cap = "capitoline-courtyard"
-    main_haut = sommet(cap, (-5.6, -5.3, 2.3, 2.85, -6.5, -6.3))  # index levé seul, mur exclu
-    main_bas = 1.31  # dessus du piédestal : rupture de largeur entre y = 1,29 et 1,32
+    main_haut = top_height(cap, (-5.6, -5.3, 2.3, 2.85, -6.5, -6.3))  # raised index finger only, wall excluded
+    main_bas = 1.31  # top of the pedestal: width break between y = 1.29 and 1.32
     refs.append((cap, "main droite du colosse de Constantin (MC 786)", 1.66, "Musei Capitolini, H. 166 cm",
                  main_haut - main_bas, f"index {main_haut:.2f} − dessus du piédestal {main_bas:.2f}"))
     for zz, lab in (((-4.4, -3.0), "nord"), ((6.9, 8.2), "sud")):
-        # Sommet de la tête : premier creux de densité au-dessus du buste (≈ 3,85–3,90), la niche commence à 4,0.
-        haut = sommet(cap, (-16.2, -14.6, 2.8, 3.95, *zz), 99.0)
-        bas = 1.19  # corniche du piédestal : pic de densité à 1,16, chute à 1,19
+        # Top of the head: first density dip above the bust (≈ 3.85–3.90), the niche starts at 4.0.
+        haut = top_height(cap, (-16.2, -14.6, 2.8, 3.95, *zz), 99.0)
+        bas = 1.19  # pedestal cornice: density peak at 1.16, drop at 1.19
         refs.append((cap, f"roi barbare prisonnier, portique du fond ({lab})", 3.15, "Musei Capitolini MC 773, 315 cm",
                      haut - bas, f"tête {haut:.2f} − corniche {bas:.2f}"))
-    tete_haut = sommet(cap, (-9.4, -7.6, 4.3, 5.0, -6.5, -5.6))
-    tete_bas = 2.18  # bas du buste : plinthe étroite 2,10–2,17 dessous, buste évasé au-dessus de 2,20
+    tete_haut = top_height(cap, (-9.4, -7.6, 4.3, 5.0, -6.5, -5.6))
+    tete_bas = 2.18  # bottom of the bust: narrow plinth 2.10–2.17 below, flared bust above 2.20
     refs.append((cap, "tête du colosse de Constantin (scu 757)", 2.60, "Musei Capitolini, H. 260 cm",
                  tete_haut - tete_bas, f"sommet {tete_haut:.2f} − bas du buste {tete_bas:.2f}"))
     refs.append((cap, "dalle de province, Hadrianeum (3 dalles)", 2.0, "≈ 2 m (judaism-and-rome.org)",
                  1.80, "dalles lues 1,77 / 1,77 / 1,87 m (coupes cap_rel*), moyenne"))
 
     pan = "pantheon-interior"
-    rs = [cercle(pan, a, b, 8.0)[2] for a, b in ((2, 4), (5, 7), (8, 9), (9, 10), (10, 11))]
-    cx, cz, _ = cercle(pan, 9, 10, 8.0)
+    rs = [fit_circle(pan, a, b, 8.0)[2] for a, b in ((2, 4), (5, 7), (8, 9), (9, 10), (10, 11))]
+    cx, cz, _ = fit_circle(pan, 9, 10, 8.0)
     refs.append((pan, "diamètre intérieur de la rotonde", 43.3, "valeur de référence de l'exercice",
                  2 * float(np.median(rs)), "cercles ajustés à 5 tranches 2–11 m : rayons "
                  + " / ".join(f"{r:.2f}" for r in rs)))
     p = world(pan)["p"]
     r = np.hypot(p[:, 0] - cx, p[:, 2] - cz)
-    # Bord inférieur de l'oculus : médiane des gaussiennes de la coupole à 2,3–2,8 m de l'axe.
-    # Réel : sphère de rayon 21,65 m coupée à r ≈ 4,5 m, soit 43,3 − 0,47 ≈ 42,8 m.
+    # Lower rim of the oculus: median of the dome gaussians 2.3–2.8 m from the axis.
+    # Real: sphere of radius 21.65 m cut at r ≈ 4.5 m, i.e. 43.3 − 0.47 ≈ 42.8 m.
     rim = float(np.median(p[(r > 2.3) & (r < 2.8) & (p[:, 1] > 20), 1]))
     refs.append((pan, "hauteur sol – bord intérieur de l'oculus", 42.8, "43,3 m au sommet de la sphère − 0,47 m",
                  rim, f"médiane des gaussiennes à 2,3–2,8 m de l'axe (centre {cx:.2f}, {cz:.2f})"))
@@ -131,12 +131,12 @@ def references():
                  surface(ap, (-4.8, -3.4, 0.85, 1.0, -3.3, -3.0)) - sol, "plan − sol"))
     refs.append((ap, "assise du canapé", 0.43, "0,40–0,45 m",
                  surface(ap, (-3.0, -1.0, 0.38, 0.47, 1.9, 2.3)) - sol, "assise − sol"))
-    porte = 1.95  # traverse haute du bâti de porte (coupe apt_porte, x 1,43–2,17)
+    porte = 1.95  # head of the door frame (section apt_porte, x 1.43–2.17)
     refs.append((ap, "passage de porte intérieure", 2.04, "porte standard 2,00–2,10 m", porte - sol,
                  f"traverse {porte:.2f} − sol {sol:.3f}"))
 
     sg = "small-garden"
-    treille = sommet(sg, (-2.5, -1.0, 3.0, 4.8, -0.5, 4.5), 99.0)
+    treille = top_height(sg, (-2.5, -1.0, 3.0, 4.8, -0.5, 4.5), 99.0)
     refs.append((sg, "treillage en fer forgé", 2.0, "treillage décoratif courant 1,8–2,4 m",
                  treille - 0.35, f"fleurons {treille:.2f} − sol au pied 0,35"))
     refs.append((sg, "fleur de capucine (diamètre)", 0.055, "Tropaeolum majus, 5–6 cm",
@@ -147,7 +147,7 @@ def references():
 
 
 def figures(out):
-    """Planches de mesure légères (JPG) pour la note de synthèse."""
+    """Lightweight measurement sheets (JPG) for the summary note."""
     out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
 
@@ -188,7 +188,7 @@ def figures(out):
 
     pan = "pantheon-interior"
     p, rgb = world(pan)["p"], world(pan)["rgb"]
-    cx, cz, rr = cercle(pan, 9, 10, 8.0)
+    cx, cz, rr = fit_circle(pan, 9, 10, 8.0)
     fig, axs = plt.subplots(1, 2, figsize=(12, 5.5))
     s = (p[:, 1] > 2) & (p[:, 1] < 11)
     sub = np.random.default_rng(0).choice(np.flatnonzero(s), 200000, replace=False)

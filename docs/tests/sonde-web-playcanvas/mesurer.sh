@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Matrice de mesures de la version web PlayCanvas avec tools/web_check.py.
-# Une ligne de matrices.txt = « étiquette requête navigateur bridage mobile options »,
-# options : liste séparée par des virgules (webgpu, exe159, inline, port=NNNN) ou « - ».
-# Prérequis : tools/serve_web.py web --port 8070 --gzip, session graphique ouverte (DISPLAY).
-# Usage : mesurer.sh matrices.txt [dossier_résultats]   puis   resumer.py dossier_résultats
+# Measurement matrix of the PlayCanvas web version with tools/web_check.py.
+# One line of matrices.txt = "label query browser throttle mobile options",
+# options: comma-separated list (webgpu, exe159, inline, port=NNNN) or "-".
+# Requirements: tools/serve_web.py web --port 8070 --gzip, open graphical session (DISPLAY).
+# Usage: mesurer.sh matrices.txt [results_dir]   then   resumer.py results_dir
 set -uo pipefail
 export LC_ALL=C DISPLAY=${DISPLAY:-:1}
 HERE="$(cd "$(dirname "$0")" && pwd)"

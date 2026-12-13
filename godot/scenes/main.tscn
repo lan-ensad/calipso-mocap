@@ -6,9 +6,14 @@
 [ext_resource type="Script" path="res://scripts/mannequin.gd" id="5_mannequin"]
 [ext_resource type="PackedScene" path="res://assets/mannequins/mpfb_trial1.glb" id="6_trial1"]
 [ext_resource type="PackedScene" path="res://assets/mannequins/mpfb_trial2.glb" id="6_trial2"]
+[ext_resource type="PackedScene" path="res://assets/mannequins/mpfb_saut.glb" id="6_saut"]
+[ext_resource type="PackedScene" path="res://assets/mannequins/mpfb_waack.glb" id="6_waack"]
 [ext_resource type="Script" path="res://scripts/orbit_camera.gd" id="7_camera"]
 [ext_resource type="Shader" path="res://shaders/shadow_catcher.gdshader" id="8_shadow"]
 [ext_resource type="Script" path="res://scripts/play_pause_button.gd" id="9_button"]
+[ext_resource type="Script" path="res://scripts/screen_shadow.gd" id="11_screen_shadow"]
+[ext_resource type="Script" path="res://scripts/ambiance.gd" id="12_ambiance"]
+[ext_resource type="Script" path="res://scripts/musique.gd" id="13_musique"]
 [ext_resource type="Script" path="res://addons/gdgs/runtime/compositor/gaussian_compositor_effect.gd" id="10_effect"]
 
 [sub_resource type="CompositorEffect" id="CompositorEffect_gdgs"]
@@ -57,7 +62,7 @@ script = ExtResource("3_stage")
 
 [node name="Mannequin" type="Node3D" parent="."]
 script = ExtResource("5_mannequin")
-extra_take_scenes = Array[PackedScene]([ExtResource("6_trial2")])
+extra_take_scenes = Array[PackedScene]([ExtResource("6_trial2"), ExtResource("6_saut"), ExtResource("6_waack")])
 initial_take = &"trial1"
 
 [node name="Model" parent="Mannequin" instance=ExtResource("6_trial1")]
@@ -68,6 +73,16 @@ cast_shadow = 0
 gi_mode = 0
 mesh = SubResource("PlaneMesh_catcher")
 material_override = SubResource("ShaderMaterial_catcher")
+
+[node name="ScreenShadow" type="MeshInstance3D" parent="." node_paths=PackedStringArray("fallback")]
+script = ExtResource("11_screen_shadow")
+fallback = NodePath("../ShadowCatcher")
+
+[node name="Ambiance" type="Node3D" parent="."]
+script = ExtResource("12_ambiance")
+
+[node name="Musique" type="Node" parent="."]
+script = ExtResource("13_musique")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.766044, 0.526541, -0.368688, 0, 0.573576, 0.819152, 0.642788, -0.627507, 0.439385, 0, 6, 0)
@@ -99,7 +114,7 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="DecorBar" type="HBoxContainer" parent="UI/Root"]
+[node name="Menus" type="HBoxContainer" parent="UI/Root"]
 layout_mode = 1
 offset_left = 16.0
 offset_top = 16.0
@@ -112,13 +127,13 @@ layout_mode = 1
 offset_left = 16.0
 offset_top = 72.0
 offset_right = 900.0
-offset_bottom = 96.0
+offset_bottom = 116.0
 theme_override_colors/font_color = Color(1, 1, 1, 0.85)
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.8)
 theme_override_constants/shadow_offset_x = 1
 theme_override_constants/shadow_offset_y = 1
 theme_override_font_sizes/font_size = 14
-text = "Clic gauche : orbiter · Clic droit : déplacer · Molette : zoomer · Espace : lecture/pause · C : vue auteur · 1–5 : décor · T : prise"
+text = ""
 
 [node name="AuthorView" type="Button" parent="UI/Root"]
 custom_minimum_size = Vector2(0, 48)
@@ -134,54 +149,48 @@ grow_horizontal = 0
 focus_mode = 0
 text = "Vue auteur (C)"
 
-[node name="TakeBar" type="HBoxContainer" parent="UI/Root"]
-layout_mode = 1
-anchors_preset = 2
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = 16.0
-offset_top = -76.0
-offset_right = 56.0
-offset_bottom = -28.0
-grow_vertical = 0
-theme_override_constants/separation = 6
-
-[node name="PlayPause" type="Button" parent="UI/Root"]
-custom_minimum_size = Vector2(96, 96)
+[node name="Transport" type="PanelContainer" parent="UI/Root"]
 layout_mode = 1
 anchors_preset = 7
 anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -48.0
-offset_top = -124.0
-offset_right = 48.0
-offset_bottom = -28.0
+offset_left = -420.0
+offset_top = -132.0
+offset_right = 420.0
+offset_bottom = -68.0
 grow_horizontal = 2
 grow_vertical = 0
+
+[node name="Bar" type="HBoxContainer" parent="UI/Root/Transport"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="PlayPause" type="Button" parent="UI/Root/Transport/Bar"]
+custom_minimum_size = Vector2(52, 52)
+layout_mode = 2
+size_flags_vertical = 4
 script = ExtResource("9_button")
 
-[node name="Time" type="Label" parent="UI/Root"]
-layout_mode = 1
-anchors_preset = 7
-anchor_left = 0.5
-anchor_top = 1.0
-anchor_right = 0.5
-anchor_bottom = 1.0
-offset_left = -80.0
-offset_top = -152.0
-offset_right = 80.0
-offset_bottom = -128.0
-grow_horizontal = 2
-grow_vertical = 0
+[node name="Timeline" type="HSlider" parent="UI/Root/Transport/Bar"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+focus_mode = 1
+step = 1.0
+scrollable = false
+
+[node name="Time" type="Label" parent="UI/Root/Transport/Bar"]
+custom_minimum_size = Vector2(236, 0)
+layout_mode = 2
 theme_override_colors/font_color = Color(1, 1, 1, 0.9)
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.8)
 theme_override_constants/shadow_offset_x = 1
 theme_override_constants/shadow_offset_y = 1
 theme_override_font_sizes/font_size = 15
-text = "0,0 / 9,9 s"
-horizontal_alignment = 1
+text = "image 0 / 248 · 0,00 s"
 
 [node name="Credit" type="RichTextLabel" parent="UI/Root"]
 layout_mode = 1

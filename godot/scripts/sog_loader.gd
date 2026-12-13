@@ -1,34 +1,34 @@
 extends RefCounted
 class_name SogLoader
 
-## Chargement d'un décor SOG v2 regroupé (.sog : zip sans compression) en
-## GaussianResource GDGS, à l'exécution, sans passer par l'import GDGS.
+## Loading of a bundled SOG v2 decor (.sog: uncompressed zip) into a
+## GDGS GaussianResource, at runtime, without going through the GDGS import.
 ##
-## Pourquoi : la ressource importée par GDGS pèse ≈ 490 octets par gaussienne
-## (2,4 Go pour 5 M, import de plusieurs minutes), alors que le .sog en pèse ≈ 15.
-## Le .sog est donc embarqué tel quel (importeur « keep ») et décodé au lancement.
+## Why: the resource imported by GDGS weighs ≈ 490 bytes per gaussian
+## (2.4 GB for 5 M, import taking several minutes), whereas the .sog weighs ≈ 15.
+## The .sog is therefore embedded as is ("keep" importer) and decoded at launch.
 ##
-## Voie GPU (Forward+, Mobile : RenderingDevice disponible) :
-##   1. lecture du zip et décodage des textures WebP sans perte (C++, en parallèle) ;
-##   2. shader de calcul shaders/sog_decode.glsl sur un RenderingDevice local :
-##      positions, covariances, opacités, harmoniques sphériques, dans la
-##      disposition GDGS (60 flottants par gaussienne) ;
-##   3. relecture des tampons : point_data_byte et xyz. point_data_float
-##      (copie flottante, utile seulement à l'outil de collision GDGS) n'est
-##      pas rempli, d'où la moitié de la mémoire de la ressource importée.
-## Les positions ne sont pas recentrées : centre = (0, 0, 0).
+## GPU path (Forward+, Mobile: RenderingDevice available):
+##   1. zip read and lossless WebP texture decoding (C++, in parallel);
+##   2. compute shader shaders/sog_decode.glsl on a local RenderingDevice:
+##      positions, covariances, opacities, spherical harmonics, in the
+##      GDGS layout (60 floats per gaussian);
+##   3. buffer readback: point_data_byte and xyz. point_data_float
+##      (float copy, only useful to the GDGS collision tool) is
+##      not filled, hence half the memory of the imported resource.
+## Positions are not recentered: centre = (0, 0, 0).
 ##
-## Voie de secours (Compatibility : pas de RenderingDevice) : décodeur et
-## constructeur GDGS en GDScript, lents (de l'ordre de la minute pour 5 M).
-## Le constructeur recentre les positions sur leur barycentre ; celui-ci est
-## retrouvé exactement (premier point brut moins premier point recentré) et
-## renvoyé dans « centre », pour corriger l'origine du nœud.
+## Fallback path (Compatibility: no RenderingDevice): GDGS decoder and
+## builder in GDScript, slow (on the order of a minute for 5 M).
+## The builder recenters the positions on their barycenter; the barycenter is
+## recovered exactly (first raw point minus first recentered point) and
+## returned in "centre", to correct the node origin.
 ##
-## Appel prévu depuis un fil secondaire (WorkerThreadPool) : aucune dépendance
-## à l'arbre de scène.
+## Meant to be called from a secondary thread (WorkerThreadPool): no dependency
+## on the scene tree.
 
-# Préchargé avec le script (fil principal) : un load() depuis un fil du
-# WorkerThreadPool laisse un objet orphelin à la sortie (Godot 4.8).
+# Preloaded with the script (main thread): a load() from a WorkerThreadPool
+# thread leaves an orphan object at exit (Godot 4.8).
 const DECODE_SHADER: RDShaderFile = preload("res://shaders/sog_decode.glsl")
 const GaussianResourceScript := preload("res://addons/gdgs/runtime/resources/gaussian_resource.gd")
 const GdgsSogDecoder := preload("res://addons/gdgs/importers/decoders/sog_decoder.gd")
@@ -41,8 +41,8 @@ const SH_COEFFS_PER_BAND := {0: 0, 1: 3, 2: 8, 3: 15}
 const PIXEL_KEYS := ["means_l", "means_u", "quats", "scales", "sh0", "labels", "centroids"]
 
 
-## Charger un .sog. Résultat : {ok, message, resource, count, centre (Vector3),
-## sh_bands, path_used ("gpu" ou "gdgs"), timings (Dictionary, ms)}.
+## Load a .sog. Result: {ok, message, resource, count, centre (Vector3),
+## sh_bands, path_used ("gpu" or "gdgs"), timings (Dictionary, ms)}.
 static func load_sog(path: String, allow_gpu := true) -> Dictionary:
 	var t0 := Time.get_ticks_usec()
 	var result := {}
@@ -58,12 +58,12 @@ static func load_sog(path: String, allow_gpu := true) -> Dictionary:
 	return result
 
 
-## RenderingDevice disponible : vrai en Forward+ et Mobile, faux en Compatibility.
+## RenderingDevice available: true on Forward+ and Mobile, false on Compatibility.
 static func _gpu_available() -> bool:
 	return RenderingServer.get_rendering_device() != null
 
 
-# --- Voie GPU -----------------------------------------------------------------
+# --- GPU path -----------------------------------------------------------------
 
 static func _load_gpu(path: String) -> Dictionary:
 	var timings := {}
@@ -88,7 +88,7 @@ static func _load_gpu(path: String) -> Dictionary:
 		return _error("nombre de bandes SH non pris en charge : %d" % bands)
 	var shn_coeffs: int = SH_COEFFS_PER_BAND[bands]
 
-	# Fichiers WebP par rôle.
+	# WebP files by role.
 	var files := {
 		"means_l": String(meta["means"]["files"][0]),
 		"means_u": String(meta["means"]["files"][1]),
@@ -108,7 +108,7 @@ static func _load_gpu(path: String) -> Dictionary:
 	zip.close()
 	timings["zip_ms"] = _ms_since(t)
 
-	# Décodage WebP en parallèle (libwebp, C++), un fil par texture.
+	# Parallel WebP decoding (libwebp, C++), one thread per texture.
 	t = Time.get_ticks_usec()
 	var keys: Array = compressed.keys()
 	var images: Array = []
@@ -137,7 +137,7 @@ static func _load_gpu(path: String) -> Dictionary:
 	images.clear()
 	timings["webp_ms"] = _ms_since(t)
 
-	# Dictionnaires : échelles, SH0, SH d'ordre supérieur (768 flottants).
+	# Codebooks: scales, SH0, higher-order SH (768 floats).
 	var codebooks := PackedFloat32Array()
 	codebooks.resize(768)
 	_copy_codebook(meta["scales"].get("codebook", []), codebooks, 0)
@@ -148,7 +148,7 @@ static func _load_gpu(path: String) -> Dictionary:
 	var mins: Array = meta["means"].get("mins", [0, 0, 0])
 	var maxs: Array = meta["means"].get("maxs", [0, 0, 0])
 
-	# Calcul sur un RenderingDevice local (indépendant du rendu de la scène).
+	# Compute on a local RenderingDevice (independent from the scene rendering).
 	t = Time.get_ticks_usec()
 	var rd := RenderingServer.create_local_rendering_device()
 	if rd == null:
@@ -222,8 +222,8 @@ static func _load_gpu(path: String) -> Dictionary:
 	resource.set("point_count", count)
 	resource.set("point_data_byte", points)
 	resource.set("xyz", _bytes_to_vector3_array(xyz_bytes, count))
-	# Boîte englobante exacte : bornes quantifiées, ramenées en mètres
-	# (la décompression logarithmique est croissante).
+	# Exact bounding box: quantized bounds, converted back to meters
+	# (the logarithmic decompression is monotonically increasing).
 	var lo := Vector3(_unlog(float(mins[0])), _unlog(float(mins[1])), _unlog(float(mins[2])))
 	var hi := Vector3(_unlog(float(maxs[0])), _unlog(float(maxs[1])), _unlog(float(maxs[2])))
 	resource.set("aabb", AABB(lo, hi - lo))
@@ -248,8 +248,8 @@ static func _copy_codebook(values: Array, dst: PackedFloat32Array, offset: int) 
 		dst[offset + i] = float(values[i])
 
 
-## Octets bruts (3 flottants par point) vers PackedVector3Array, sans boucle
-## GDScript : en-tête de sérialisation Variant + données, puis bytes_to_var().
+## Raw bytes (3 floats per point) to PackedVector3Array, without a GDScript
+## loop: Variant serialization header + data, then bytes_to_var().
 static func _bytes_to_vector3_array(bytes: PackedByteArray, count: int) -> PackedVector3Array:
 	var header := var_to_bytes(PackedVector3Array([Vector3.ZERO])).slice(0, 8)
 	header.encode_u32(4, count)
@@ -261,7 +261,7 @@ static func _unlog(value: float) -> float:
 	return signf(value) * (exp(absf(value)) - 1.0)
 
 
-# --- Voie de secours : décodeur et constructeur GDGS ------------------------------
+# --- Fallback path: GDGS decoder and builder ------------------------------
 
 static func _load_gdgs(path: String) -> Dictionary:
 	var timings := {}
@@ -278,11 +278,11 @@ static func _load_gdgs(path: String) -> Dictionary:
 	timings["build_ms"] = _ms_since(t)
 	var resource: Resource = built["resource"]
 	var count := int(resource.get("point_count"))
-	# Barycentre retiré par le constructeur (xyz[i] = brut[i] - centre).
+	# Barycenter removed by the builder (xyz[i] = raw[i] - centre).
 	var centre := Vector3.ZERO
 	if count > 0:
 		centre = (canonical["positions"] as PackedVector3Array)[0] - (resource.get("xyz") as PackedVector3Array)[0]
-	# Copie flottante inutile au rendu (Compute et Raster lisent point_data_byte).
+	# Float copy not needed for rendering (Compute and Raster read point_data_byte).
 	resource.set("point_data_float", PackedFloat32Array())
 	return {
 		"ok": true, "resource": resource, "count": count, "centre": centre,

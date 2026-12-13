@@ -1,33 +1,34 @@
 #!/usr/bin/env bash
-# Synchronisation des fichiers publiés par la version web (web/assets/), seul
-# dossier servi par GitHub Pages. Idempotent : relancer après toute mise à jour
-# des alignements (assets/splats/*.align.json), des mannequins ou des décors.
+# Synchronize the files published by the web version (web/assets/), the only
+# directory served by GitHub Pages. Idempotent: rerun after any update of
+# the alignments (assets/splats/*.align.json), the mannequins or the scenes.
 #
-#   assets/splats/<nom>.align.json   -> web/assets/splats/<nom>.align.json   (copie si différent)
-#   assets/mannequins/mpfb_*.glb     -> web/assets/mannequins/               (copie si différent)
-#   data/splats/<id>_small-garden/   -> web/assets/decors/small-garden/      (SOG simple, copie)
-#   data/splats/<id>_<nom>/meta.json -> web/assets/decors/<nom>/lod-meta.json (LOD en flux, construit)
+#   assets/splats/<name>.align.json  -> web/assets/splats/<name>.align.json  (copy if different)
+#   assets/splats/<name>.env.png     -> web/assets/splats/<name>.env.png     (lighting panorama)
+#   assets/mannequins/mpfb_*.glb     -> web/assets/mannequins/               (copy if different)
+#   data/splats/<id>_small-garden/   -> web/assets/decors/small-garden/      (plain SOG, copy)
+#   data/splats/<id>_<name>/meta.json -> web/assets/decors/<name>/lod-meta.json (streamed LOD, built)
 #
-# LOD en flux (splat-transform) : niveau 0 = données d'origine, puis LOD_LEVELS-1
-# décimations successives de 50 %, blocs de LOD_CHUNK k gaussiennes (128 k : moins
-# de données reçues et pics plus courts sur mobile, voir docs/tests/sonde-web-playcanvas).
-# LOD_SH : bande d'harmoniques sphériques maximale gardée par niveau, du plus fin au
-# plus grossier (le dernier chiffre se répète) ; 3 = toutes (défaut), 0 = couleur seule.
-# Un fichier lod-build.json garde ces réglages et l'empreinte de la source : un décor
-# déjà construit avec les mêmes réglages est ignoré.
-# Réglage retenu (11/12/2026) : 6 niveaux, blocs de 128 k, SH complètes, soit 576 Mo publiés
-# (web/ entier). LOD_SH=0 économiserait 96 Mo, mais la couleur s'écarte nettement de
-# l'original (PSNR 26 à 29 dB à la caméra auteur, reflets et teinte perdus).
-# Durée d'une construction : 2 à 6 min par décor de 4 à 5,7 M (RTX 3080, machine chargée),
-# 3,7 Go de RAM au plus, PLY intermédiaires (≈ 2,5 Go) dans un dossier temporaire
-# supprimé à la fin.
+# Streamed LOD (splat-transform): level 0 = original data, then LOD_LEVELS-1
+# successive 50 % decimations, chunks of LOD_CHUNK k gaussians (128 k: less
+# data received and shorter spikes on mobile, see docs/tests/sonde-web-playcanvas).
+# LOD_SH: maximum spherical harmonics band kept per level, from finest to
+# coarsest (the last digit repeats); 3 = all (default), 0 = color only.
+# A lod-build.json file keeps these settings and the source fingerprint: a scene
+# already built with the same settings is skipped.
+# Selected setting (2026-12-11): 6 levels, 128 k chunks, full SH, i.e. 576 MB published
+# (whole web/). LOD_SH=0 would save 96 MB, but the color departs markedly from
+# the original (PSNR 26 to 29 dB at the author camera, highlights and tint lost).
+# Build time: 2 to 6 min per scene of 4 to 5.7 M (RTX 3080, loaded machine),
+# 3.7 GB of RAM at most, intermediate PLY files (≈ 2.5 GB) in a temporary directory
+# deleted at the end.
 #
-# Usage : tools/sync_web_assets.sh [--no-lod] [--force] [nom ...]
-#   --no-lod  copier alignements, mannequins et Small Garden sans construire de LOD ;
-#   --force   reconstruire les LOD même si lod-build.json correspond ;
-#   nom ...   limiter aux décors cités (tous par défaut).
-# Variables : LOD_LEVELS (6), LOD_CHUNK (128), LOD_SH (3), TMPDIR.
-# Outil requis : splat-transform (npm @playcanvas/splat-transform, testé en v3.13.1).
+# Usage: tools/sync_web_assets.sh [--no-lod] [--force] [name ...]
+#   --no-lod  copy alignments, mannequins and Small Garden without building LOD;
+#   --force   rebuild the LOD even if lod-build.json matches;
+#   name ...  restrict to the listed scenes (all by default).
+# Variables: LOD_LEVELS (6), LOD_CHUNK (128), LOD_SH (3), TMPDIR.
+# Required tool: splat-transform (npm @playcanvas/splat-transform, tested with v3.13.1).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -35,9 +36,9 @@ WEB="$ROOT/web/assets"
 LOD_LEVELS="${LOD_LEVELS:-6}"
 LOD_CHUNK="${LOD_CHUNK:-128}"
 LOD_SH="${LOD_SH:-3}"
-# Décors gardés en SOG simple (petits : chargement en un bloc, pas de LOD).
+# Scenes kept as plain SOG (small: loaded in one block, no LOD).
 SIMPLE=" small-garden "
-# Taille maximale d'un fichier accepté par GitHub (100 Mo).
+# Maximum size of a file accepted by GitHub (100 MB).
 MAX_FILE_MB=100
 
 build_lod=1
@@ -52,16 +53,16 @@ for arg in "$@"; do
   esac
 done
 wanted() { [[ ${#only[@]} -eq 0 || " ${only[*]} " == *" $1 "* ]]; }
-# Dossiers temporaires supprimés à la sortie, même en cas d'interruption.
+# Temporary directories deleted on exit, even on interruption.
 CLEAN=()
 trap 'rm -rf "${CLEAN[@]}"' EXIT
 
-# splat-transform sans les avertissements répétés de Dawn sur les limites WebGPU.
+# splat-transform without Dawn's repeated warnings about WebGPU limits.
 st() {
   splat-transform "$@" 2> >(grep -v '^Warning: maxDynamic' >&2)
 }
 
-# Copier un fichier seulement s'il diffère (horodatage de la cible conservé sinon).
+# Copy a file only if it differs (otherwise the target timestamp is kept).
 sync_file() {
   local src="$1" dst="$2"
   if [[ -f "$dst" ]] && cmp -s "$src" "$dst"; then return 1; fi
@@ -69,9 +70,9 @@ sync_file() {
   cp "$src" "$dst"
 }
 
-# --- Alignements -------------------------------------------------------------------------
+# --- Alignments --------------------------------------------------------------------------
 n=0
-for src in "$ROOT"/assets/splats/*.align.json; do
+for src in "$ROOT"/assets/splats/*.align.json "$ROOT"/assets/splats/*.env.png; do
   if sync_file "$src" "$WEB/splats/$(basename "$src")"; then echo "[copie] splats/$(basename "$src")"; n=$((n + 1)); fi
 done
 echo "[align] $n fichier(s) d'alignement mis à jour"
@@ -81,8 +82,13 @@ for src in "$ROOT"/assets/mannequins/mpfb_*.glb; do
   if sync_file "$src" "$WEB/mannequins/$(basename "$src")"; then echo "[copie] mannequins/$(basename "$src")"; fi
 done
 
-# --- Décors ------------------------------------------------------------------------------
-# Paramètres de construction écrits dans lod-build.json (comparés à chaque lancement).
+# --- Rave-mode music: AIST dance soundtrack loop (ignored by Git) and original beat -----------
+for src in "$ROOT"/assets/musique/*.{ogg,wav}; do
+  if [[ -f "$src" ]] && sync_file "$src" "$WEB/musique/$(basename "$src")"; then echo "[copie] musique/$(basename "$src")"; fi
+done
+
+# --- Scenes ------------------------------------------------------------------------------
+# Build parameters written to lod-build.json (compared on every run).
 lod_params() {
   local src="$1"
   python3 -I - "$src" "$LOD_LEVELS" "$LOD_CHUNK" "$LOD_SH" "$(splat-transform --version 2>&1 | head -1)" <<'EOF'
@@ -117,7 +123,7 @@ build_one_lod() {
     st -q -w --no-tty "$prev" -d 50% "$work/L$i.ply"
     prev="$work/L$i.ply"
   done
-  # Bande SH maximale par niveau : -H n n'est ajouté que si n < 3.
+  # Maximum SH band per level: -H n is added only if n < 3.
   local args=() sh_list
   IFS=',' read -r -a sh_list <<< "$LOD_SH"
   for ((i = 0; i < levels; i++)); do
@@ -138,11 +144,11 @@ build_one_lod() {
 for dir in "$ROOT"/data/splats/*/; do
   dir="${dir%/}"
   [[ -f "$dir/meta.json" ]] || continue
-  name="$(basename "$dir")"; name="${name#*_}"   # retirer l'identifiant superspl.at
+  name="$(basename "$dir")"; name="${name#*_}"   # strip the superspl.at identifier
   wanted "$name" || continue
   out="$WEB/decors/$name"
   if [[ "$SIMPLE" == *" $name "* ]]; then
-    # SOG simple : meta.json et ses images WebP, copiés tels quels.
+    # Plain SOG: meta.json and its WebP images, copied as is.
     c=0
     for f in "$dir"/meta.json "$dir"/*.webp; do
       if sync_file "$f" "$out/$(basename "$f")"; then c=$((c + 1)); fi
@@ -166,7 +172,7 @@ for dir in "$ROOT"/data/splats/*/; do
   echo "[lod]  $name : $(du -s --si --apparent-size "$out" | cut -f1) en $((SECONDS - t0)) s"
 done
 
-# --- Bilan -------------------------------------------------------------------------------
+# --- Summary -----------------------------------------------------------------------------
 big="$(find "$ROOT/web" -path "$ROOT/web/node_modules" -prune -o -type f -size +${MAX_FILE_MB}M -print)"
 if [[ -n "$big" ]]; then
   echo "ERREUR : fichier(s) de plus de ${MAX_FILE_MB} Mo, refusés par GitHub :" >&2

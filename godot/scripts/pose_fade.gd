@@ -1,16 +1,16 @@
 extends SkeletonModifier3D
 class_name PoseFade
 
-## Fondu de pose : fige un instantané des os puis le relâche progressivement
-## vers la pose animée, pour masquer toute discontinuité de l'animation
-## (changement de prise, reprise au début). Fonctionne aussi animation en pause :
-## seul le poids du modificateur évolue.
+## Pose fade: freezes a snapshot of the bones then progressively releases it
+## toward the animated pose, to hide any discontinuity in the animation
+## (take change, restart from the beginning). Also works with the animation paused:
+## only the modifier weight changes.
 ##
-## Le squelette mélange la sortie de ce modificateur avec la pose animée selon
-## `influence` (1 = instantané, 0 = animation) : la courbe de fondu est donc
-## portée par `influence`, mise à jour à chaque image.
+## The skeleton blends the output of this modifier with the animated pose according to
+## `influence` (1 = snapshot, 0 = animation): the fade curve is therefore
+## carried by `influence`, updated every frame.
 
-## Durée du fondu, en secondes.
+## Fade duration, in seconds.
 @export var duration := 0.5
 
 var _positions := PackedVector3Array()
@@ -27,8 +27,14 @@ func is_fading() -> bool:
 	return active
 
 
-## Mémoriser la pose affichée (animation éventuellement déjà mêlée à un
-## instantané en cours de fondu) et démarrer un fondu.
+## Drop the snapshot at once: the animated pose is shown as is (frame by frame display).
+func cancel() -> void:
+	active = false
+	influence = 0.0
+
+
+## Store the displayed pose (animation possibly already blended with a
+## snapshot being faded out) and start a fade.
 func capture() -> void:
 	var skeleton := get_skeleton()
 	if skeleton == null:
@@ -70,7 +76,7 @@ func _process(delta: float) -> void:
 		active = false
 		influence = 0.0
 		return
-	# Courbe douce aux deux extrémités.
+	# Smooth curve at both ends.
 	influence = 1.0 - smoothstep(0.0, 1.0, k)
 
 

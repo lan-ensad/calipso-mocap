@@ -1,2 +1,2 @@
-# Dépendances du pipeline Pose2Sim (mocap/calipso). Versions exactes : requirements.lock.txt
+# Dependencies of the Pose2Sim pipeline (mocap/calipso). Exact versions: requirements.lock.txt
 pose2sim==0.10.51

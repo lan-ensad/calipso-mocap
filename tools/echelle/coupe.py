@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Élévation orthographique d'une tranche de décor (échelle 1), avec grille métrique.
+"""Orthographic elevation of a slice of a scene (scale 1), with a metric grid.
 
-Usage : tools/echelle/coupe.py <nom> <sortie.png> <vue> xmin xmax ymin ymax zmin zmax [cellule_m]
+Usage: tools/echelle/coupe.py <name> <output.png> <view> xmin xmax ymin ymax zmin zmax [cell_m]
 
-<vue> : direction de regard, parmi +x, -x, +z, -z (horizontale) ou -y (dessus).
-Seules les gaussiennes de la boîte sont retenues ; chaque pixel prend la
-couleur de la gaussienne la plus proche de l'observateur. Opacité > 0,3.
+<view>: viewing direction, among +x, -x, +z, -z (horizontal) or -y (top).
+Only the gaussians inside the box are kept; each pixel takes the
+color of the gaussian closest to the viewer. Opacity > 0.3.
 """
 import sys
 
@@ -16,25 +16,25 @@ import numpy as np
 
 import sog
 
-# Pour chaque vue : (axe horizontal de l'image, signe, axe vertical, signe, axe de profondeur, signe vers l'observateur)
+# For each view: (horizontal image axis, sign, vertical axis, sign, depth axis, sign toward the viewer)
 VIEWS = {
-    "+z": (0, -1, 1, 1, 2, -1),   # regard vers +z : x vers la gauche
-    "-z": (0, 1, 1, 1, 2, 1),     # regard vers -z : x vers la droite
-    "+x": (2, 1, 1, 1, 0, -1),    # regard vers +x : z vers la droite
-    "-x": (2, -1, 1, 1, 0, 1),    # regard vers -x : z vers la gauche
-    "-y": (0, 1, 2, -1, 1, 1),    # vue de dessus : x à droite, z vers le bas
+    "+z": (0, -1, 1, 1, 2, -1),   # looking toward +z: x to the left
+    "-z": (0, 1, 1, 1, 2, 1),     # looking toward -z: x to the right
+    "+x": (2, 1, 1, 1, 0, -1),    # looking toward +x: z to the right
+    "-x": (2, -1, 1, 1, 0, 1),    # looking toward -x: z to the left
+    "-y": (0, 1, 2, -1, 1, 1),    # top view: x to the right, z downward
 }
 
 
 def render(p, rgb, view, cell):
-    """Image orthographique (couleur de la gaussienne la plus proche) et étendue."""
+    """Orthographic image (color of the closest gaussian) and extent."""
     ha, hs, va, vs, da, ds = VIEWS[view]
     u, v, d = p[:, ha] * hs, p[:, va] * vs, p[:, da] * ds
     u0, v0 = u.min(), v.min()
     iu = ((u - u0) / cell).astype(int)
     iv = ((v - v0) / cell).astype(int)
     img = np.ones((iv.max() + 1, iu.max() + 1, 3), dtype=np.float32)
-    order = np.argsort(d)  # la plus proche (d maximal) écrite en dernier
+    order = np.argsort(d)  # the closest one (maximum d) written last
     img[iv[order], iu[order]] = rgb[order]
     return img[::-1], (u0, u0 + img.shape[1] * cell, v0, v0 + img.shape[0] * cell)
 

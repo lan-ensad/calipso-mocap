@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Recherche d'une position de mannequin dégagée et visible depuis la caméra auteur.
+"""Search for a mannequin position that is clear and visible from the author camera.
 
-Usage : tools/echelle/placement.py <nom> <echelle> [x z]   (x z : point à évaluer, mètres monde)
+Usage: tools/echelle/placement.py <name> <scale> [x z]   (x z: point to evaluate, world meters)
 
-Repère monde après mise à l'échelle (Y vers le haut). Critères par point candidat :
-  - sol local : pic de densité des gaussiennes basses dans un rayon de 0,6 m ;
-  - encombrement : gaussiennes opaques (> 0,3) entre 0,3 et 1,9 m au-dessus du sol
-    local, dans un rayon de 1,5 m (la danse se déplace d'environ 0,5 m) ;
-  - visibilité : point dans le champ de la caméra auteur (pieds et tête), et
-    nombre de gaussiennes opaques dans un tube de 10 cm entre la caméra et le
-    bassin du mannequin (occultation) ;
-  - yaw : rotation autour de +Y pour faire face à la caméra (mannequin regardant +Z).
-Sans point imposé : affiche les meilleurs candidats d'une grille de 0,25 m.
+World frame after scaling (Y up). Criteria per candidate point:
+  - local floor: density peak of the low gaussians within a radius of 0.6 m;
+  - clutter: opaque gaussians (> 0.3) between 0.3 and 1.9 m above the local
+    floor, within a radius of 1.5 m (the dance moves by about 0.5 m);
+  - visibility: point in the field of view of the author camera (feet and head), and
+    number of opaque gaussians in a 10 cm tube between the camera and the
+    mannequin's pelvis (occlusion);
+  - yaw: rotation about +Y to face the camera (mannequin facing +Z).
+Without a given point: prints the best candidates of a 0.25 m grid.
 """
 import math
 import sys
@@ -58,7 +58,7 @@ class Scene:
         if zc <= 0:
             return None
         t = math.tan(math.radians(self.fov) / 2)
-        return (d @ self.right) / (zc * t), (d @ self.up) / (zc * t)  # [-1, 1] = bord vertical
+        return (d @ self.right) / (zc * t), (d @ self.up) / (zc * t)  # [-1, 1] = vertical edge
 
     def occlusion(self, q, tube=0.10, step=0.1):
         d = np.asarray(q) - self.cam

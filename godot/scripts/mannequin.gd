@@ -1,42 +1,42 @@
 extends Node3D
 class_name Mannequin
 
-## Mannequin animé à plusieurs prises de mocap.
+## Mannequin animated with several mocap takes.
 ##
-## Le modèle est l'enfant « Model » (glTF importé en scène) ou `model_scene`.
-## Les prises supplémentaires (`extra_take_scenes`, glTF au même squelette) ne
-## fournissent que leur animation, ajoutée à l'AnimationPlayer du modèle : un
-## seul maillage en mémoire, bascule de prise sans changement de nœud.
+## The model is the "Model" child (glTF imported as a scene) or `model_scene`.
+## The extra takes (`extra_take_scenes`, glTF with the same skeleton) only
+## provide their animation, added to the model's AnimationPlayer: a
+## single mesh in memory, take switch without any node change.
 ##
-## Continuité : toute discontinuité (changement de prise, reprise au début) passe
-## par un fondu de pose (PoseFade, modificateur de squelette), y compris en pause.
+## Continuity: every discontinuity (take change, restart from the beginning) goes
+## through a pose fade (PoseFade, skeleton modifier), including while paused.
 ##
-## Fin de prise : arrêt sur la dernière image (la prise est une performance
-## complète, sa fin ne rejoint pas son début) ; « lecture » relance alors depuis
-## le début, avec fondu. Option `loop` : reprise automatique, avec fondu.
+## End of take: automatic looping restart, with a pose fade (the end of a
+## take does not match its beginning). Without `loop`: stop on the last frame;
+## "play" then restarts from the beginning.
 ##
-## Mise au sol : `auto_ground` mesure les pieds sur toute l'animation (skinning
-## CPU) et décale le modèle ; inutile pour les GLB MPFB, déjà posés sur y = 0.
+## Grounding: `auto_ground` measures the feet over the whole animation (CPU
+## skinning) and offsets the model; unnecessary for MPFB GLBs, already standing on y = 0.
 
 signal playing_changed(playing: bool)
 signal take_changed(take: StringName)
 
-## Scène du modèle (glTF importé en scène), utilisée en l'absence d'enfant « Model ».
+## Model scene (glTF imported as a scene), used when there is no "Model" child.
 @export var model_scene: PackedScene
-## Scènes dont seule l'animation est reprise (même squelette que le modèle).
+## Scenes from which only the animation is taken (same skeleton as the model).
 @export var extra_take_scenes: Array[PackedScene] = []
-## Prise initiale ; vide = première animation trouvée.
+## Initial take; empty = first animation found.
 @export var initial_take: StringName = &""
-## Reprendre au début à la fin de la prise.
-@export var loop := false
-## Durée des fondus de pose, en secondes.
+## Restart from the beginning at the end of the take.
+@export var loop := true
+## Duration of the pose fades, in seconds.
 @export var fade_duration := 0.5
-## Mesurer et corriger la hauteur des pieds (modèles non posés au sol).
+## Measure and correct the feet height (models not standing on the ground).
 @export var auto_ground := false
-## Nombre d'images échantillonnées pour la mise au sol.
+## Number of frames sampled for grounding.
 @export_range(4, 256) var ground_samples := 48
-## Hauteur, au-dessus du point le plus bas au repos, sous laquelle un sommet
-## est considéré comme appartenant aux pieds.
+## Height, above the lowest point at rest, below which a vertex
+## is considered part of the feet.
 @export var foot_band := 0.15
 
 var height_rest := 0.0
@@ -48,6 +48,8 @@ var _skeleton: Skeleton3D
 var _fade: PoseFade
 var _take: StringName = &""
 var _takes: Array[StringName] = []
+## True if the take follows an external clock (sync_to).
+var _synced := false
 
 
 func _ready() -> void:
@@ -75,12 +77,12 @@ func _ready() -> void:
 	_measure_and_ground()
 	var start := initial_take if _takes.has(initial_take) else (_takes[0] if not _takes.is_empty() else &"")
 	_take = start
-	# Démarrer en pause sur la première image.
+	# First frame, paused; the scene starts the playback (main.gd).
 	_show_frame(0.0)
 	take_changed.emit(_take)
 
 
-## Noms des prises disponibles, dans l'ordre (modèle puis prises supplémentaires).
+## Names of the available takes, in order (model then extra takes).
 func get_takes() -> Array[StringName]:
 	return _takes
 
@@ -105,7 +107,31 @@ func get_time() -> float:
 	return _player.current_animation_position
 
 
-## Lecture ; à la fin de la prise, reprise au début avec fondu.
+## Duration of one frame of the current take (s): sampling step of the mocap,
+## kept by the glTF import (25, 60 or 85 frames per second depending on the take).
+func get_frame_duration() -> float:
+	if _player == null or _take == &"":
+		return 1.0 / 30.0
+	var step := _player.get_animation(_take).step
+	return step if step > 1e-4 else 1.0 / 30.0
+
+
+## Number of frames of the current take (first and last included).
+func get_frame_count() -> int:
+	return roundi(get_length() / get_frame_duration()) + 1
+
+
+## Frame displayed, from 0 to get_frame_count() - 1.
+func get_frame() -> int:
+	return clampi(roundi(get_time() / get_frame_duration()), 0, get_frame_count() - 1)
+
+
+## Show frame `frame` of the current take, paused, without a pose fade.
+func seek_frame(frame: int) -> void:
+	seek(clampi(frame, 0, get_frame_count() - 1) * get_frame_duration())
+
+
+## Play; at the end of the take, restart from the beginning with a fade.
 func play() -> void:
 	if _player == null or _take == &"":
 		return
@@ -130,7 +156,7 @@ func toggle() -> void:
 		play()
 
 
-## Changer de prise : départ au début, état lecture/pause conservé, fondu de pose.
+## Change take: start from the beginning, play/pause state kept, pose fade.
 func set_take(take: StringName) -> void:
 	if _player == null or not _takes.has(take) or take == _take:
 		return
@@ -140,16 +166,45 @@ func set_take(take: StringName) -> void:
 	take_changed.emit(take)
 
 
-## Prise suivante (cyclique).
-func next_take() -> void:
-	if _takes.size() < 2:
-		return
-	set_take(_takes[(_takes.find(_take) + 1) % _takes.size()])
-
-
-## Placer la prise courante à l'instant `time`, en pause (captures).
+## Place the current take at time `time`, paused (timeline, screenshots): exact pose,
+## any fade in progress dropped.
 func seek(time: float) -> void:
+	if _fade != null:
+		_fade.cancel()
 	_show_frame(clampf(time, 0.0, get_length()))
+
+
+## Sync the current take to an external clock, to be called every frame:
+## `target` = desired position (s), within a loop of `cycle` seconds that starts
+## at `start` in the take. Small offset: adjusted speed; large offset: fade.
+func sync_to(target: float, cycle: float, start: float) -> void:
+	if _player == null or not is_playing():
+		return
+	_synced = true
+	var time := get_time()
+	if time - start >= cycle - 0.02 or time >= get_length() - 0.02:
+		_fade_to(_take, start + (target if target < cycle * 0.5 else 0.0), true)
+		return
+	# Take slightly shorter than the cycle: last second stretched, to end on the first beat.
+	var end := get_length() - start
+	var pace := 1.0
+	var wanted := target
+	if end < cycle and target > end - 1.0:
+		pace = 1.0 / (1.0 + cycle - end)
+		wanted = end - 1.0 + (target - end + 1.0) * pace
+	var gap := wanted - (time - start)
+	gap -= roundf(gap / cycle) * cycle
+	if absf(gap) > 0.4:
+		_fade_to(_take, clampf(start + target, 0.0, get_length()), true)
+	else:
+		_player.speed_scale = clampf(pace + gap, 0.85, 1.1)
+
+
+## Restore the take to its normal speed.
+func release_sync() -> void:
+	if _player != null and _synced:
+		_player.speed_scale = 1.0
+	_synced = false
 
 
 func _fade_to(take: StringName, time: float, playing: bool) -> void:
@@ -173,15 +228,15 @@ func _show_frame(time: float) -> void:
 
 
 func _on_animation_finished(_name: StringName) -> void:
-	if loop:
+	if loop or _synced:
 		_fade_to(_take, 0.0, true)
 	else:
-		# Arrêt sur la dernière image : l'AnimationPlayer garde la pose finale.
+		# Stop on the last frame: the AnimationPlayer keeps the final pose.
 		playing_changed.emit(false)
 
 
-## Réunir les animations du modèle et des prises supplémentaires dans la
-## bibliothèque par défaut de l'AnimationPlayer du modèle.
+## Gather the animations of the model and of the extra takes into the
+## default library of the model's AnimationPlayer.
 func _collect_takes() -> void:
 	var library := _player.get_animation_library(&"")
 	if library == null:
@@ -203,6 +258,10 @@ func _collect_takes() -> void:
 				library.add_animation(StringName(name), other.get_animation(name))
 				_add_take(StringName(name))
 		instance.free()
+	# Extra take scenes released: their animations stay in the
+	# library, their meshes and textures (dressed mannequin: up to 17 MB of
+	# graphics memory per file) are no longer used.
+	extra_take_scenes = []
 	for take in _takes:
 		_player.get_animation(take).loop_mode = Animation.LOOP_NONE
 	var described: PackedStringArray = []
@@ -217,7 +276,26 @@ func _add_take(take: StringName) -> void:
 	_takes.append(take)
 
 
-## Mesurer la hauteur ; avec `auto_ground`, poser les pieds sur y = 0.
+## Distance along a ray (unit direction) to the body in its current
+## pose, or INF. Body approximated by an 11 cm sphere at each joint
+## and at the middle of each bone.
+func hit_distance(origin: Vector3, direction: Vector3) -> float:
+	const RADIUS := 0.11
+	var best := INF
+	if _skeleton == null or not is_visible_in_tree():
+		return best
+	for bone in _skeleton.get_bone_count():
+		var at := _skeleton.global_transform * _skeleton.get_bone_global_pose(bone).origin
+		var parent := _skeleton.get_bone_parent(bone)
+		var start := at if parent < 0 else _skeleton.global_transform * _skeleton.get_bone_global_pose(parent).origin
+		for center: Vector3 in [at, (at + start) * 0.5]:
+			var along := (center - origin).dot(direction)
+			if along > RADIUS and along < best and (origin + direction * along).distance_to(center) < RADIUS:
+				best = along
+	return best
+
+
+## Measure the height; with `auto_ground`, put the feet on y = 0.
 func _measure_and_ground() -> void:
 	var meshes := _find_skinned_meshes(_model)
 	if _skeleton == null or meshes.is_empty():
@@ -249,7 +327,7 @@ func _measure_and_ground() -> void:
 		_check_height()
 		return
 
-	# Échantillonnage de l'animation : minimum des pieds par image, médiane.
+	# Animation sampling: feet minimum per frame, median.
 	var foot_limit := rest_box.position.y + foot_band
 	for i in data.size():
 		var feet := PackedInt32Array()
@@ -324,7 +402,7 @@ func _static_aabb(node: Node) -> AABB:
 	return box
 
 
-## Extraire sommets, os et poids de toutes les surfaces d'un maillage skinné.
+## Extract vertices, bones and weights from every surface of a skinned mesh.
 func _prepare_skin_data(mi: MeshInstance3D, skeleton: Skeleton3D) -> Dictionary:
 	var verts := PackedVector3Array()
 	var bones := PackedInt32Array()
@@ -347,8 +425,8 @@ func _prepare_skin_data(mi: MeshInstance3D, skeleton: Skeleton3D) -> Dictionary:
 		if bone < 0:
 			bone = skeleton.find_bone(mi.skin.get_bind_name(b))
 		bind_bones.append(bone)
-	# Repère de mesure : espace local de ce nœud, dont le plan y = 0 est le sol.
-	# Godot 4 applique la transformation du MeshInstance3D après le skinning.
+	# Measurement frame: local space of this node, whose y = 0 plane is the ground.
+	# Godot 4 applies the MeshInstance3D transform after skinning.
 	var to_local := global_transform.affine_inverse() * mi.global_transform
 	return {
 		"skin": mi.skin, "verts": verts, "bones": bones, "weights": weights,

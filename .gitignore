@@ -1,3 +1,7 @@
+# Documents de travail, non publiés : énoncé de l'exercice et journal de bord
+docs/enonce/
+docs/journal.md
+
 # Données brutes (volumineuses, licences variables) : récupérées par tools/fetch_data.sh
 data/
 
@@ -9,6 +13,12 @@ mocap/**/pose-associated/
 mocap/**/pose-sync/
 mocap/**/*.mp4
 mocap/**/logs.txt
+# Sorties annexes, régénérées par Pose2Sim : doublons .c3d des .trc, graphiques de
+# filtrage, journaux OpenSim (chemins absolus de la machine)
+mocap/**/pose-3d/*.c3d
+mocap/**/filtering_plots_ik/
+mocap/**/opensim.log
+mocap/**/opensim_logs.txt
 
 # Python
 .venv/
@@ -23,9 +33,25 @@ web/assets-test/
 # Godot
 .godot/
 godot/build/
+# Archives d'export de l'application : publiées en release GitHub (tools/export_godot.sh)
+/*.tar.gz
+/*.zip
 # Décors regroupés (.sog, 59 à 75 Mo) : régénérés par tools/sync_godot_assets.sh
 godot/assets/decors/*.sog
 !godot/assets/decors/small-garden.sog
+
+# Musique du mode rave tirée des vidéos AIST (redistribution interdite sans autorisation)
+# et ancienne musique du commerce, avec son outil de découpe : jamais dans le dépôt
+assets/musique/aist_*
+web/assets/musique/aist_*
+godot/assets/musique/aist_*
+assets/musique/alive.*
+web/assets/musique/alive.*
+godot/assets/musique/alive.*
+tools/boucle_alive.py
+/*.mp3
+/*.ogg
+/*.wav
 
 # Blender
 *.blend1

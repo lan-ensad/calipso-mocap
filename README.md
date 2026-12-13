@@ -1,10 +1,51 @@
 # Motion capture dans un décor en gaussian splatting
 
-Exercice « Technologue créatif », projet CALIPSO. Énoncé :
-[docs/enonce/](docs/enonce/261210_Exercice_TechnologueCreatif_CALIPSO_.pdf).
+Exercice « Technologue créatif », projet CALIPSO.
 
 Chaîne : vidéo multicam → Pose2Sim → mannequin 3D animé (glTF) → scène en
 gaussian splatting → application desktop et expérience web.
+
+## Télécharger
+
+Application desktop, prête à lancer : **[dernière release](../../releases/latest)**.
+
+| Système | Archive | Lancer |
+|---|---|---|
+| Linux x86_64 | `calipso-mocap-<version>-linux.tar.gz` | extraire, puis `./calipso-mocap.x86_64` |
+| Windows x86_64 | `calipso-mocap-<version>-windows.zip` | extraire, puis `calipso-mocap.exe` |
+| macOS, à l'essai (voir ci-dessous) | `calipso-mocap-<version>-macos.zip` | extraire, puis ouvrir `calipso-mocap.app` |
+
+Applications non signées : SmartScreen (Windows) et Gatekeeper (macOS) bloquent
+le premier lancement. Marche à suivre dans les notes de la release et dans le
+`LISEZMOI.txt` de chaque archive. Commandes et options : [godot/README.md](godot/README.md).
+
+> [!WARNING]
+> **Application gourmande.** Quatre des cinq décors comptent 4 à 5,7 millions de
+> gaussiennes, triées et rendues à chaque image par compute shaders (Jardin :
+> 0,7 million). Le coût suit le nombre de gaussiennes plus que la résolution.
+
+| | Linux, Windows | macOS (Apple Silicon) |
+|---|---|---|
+| Conseillé | carte graphique dédiée compatible Vulkan, 8 Go de mémoire vidéo ; 16 Go de RAM | à l'essai : 16 Go de mémoire au moins, sans garantie de fluidité |
+| Mesuré | RTX 3080 Laptop, 1280 × 720 : 57 à 99 i/s (Jardin : 210) ; par décor de 5 M, 4,6 à 5 Go de mémoire vidéo et 6,6 à 7,3 Go de RAM, 8,6 Go en pointe au changement de décor | M2 : ralentissement très important |
+| Essayé | Linux ; Windows sous Wine seulement (53 i/s) | M2 seulement ; Mac Intel non essayé |
+
+Points communs : changer de décor fige l'image 2 à 3 s (envoi des données au
+GPU) ; chaque nouvelle taille de fenêtre, plein écran compris, réserve
+environ 2,4 Go de plus sur la carte graphique pour un décor de 5 M (jusqu'à
+quatre tailles gardées).
+
+**Spécificité macOS.** Sur Apple Silicon, processeur et GPU partagent la même
+mémoire : mémoire vidéo et RAM ci-dessus s'y additionnent en partie, soit de
+l'ordre de 6 à 12 Go pour un seul décor de 5 M, au-delà des 8 Go de nombreux Mac.
+Le GPU intégré d'un M1 ou d'un M2 offre aussi 4 à 5 fois moins de calcul et de
+bande passante que la carte de mesure, et l'écran Retina double la définition
+en largeur comme en hauteur. En attendant des
+décors allégés pour macOS, partir du Jardin et éviter le plein écran :
+
+```bash
+./calipso-mocap.app/Contents/MacOS/* -- --decor=2
+```
 
 ## Arborescence
 
@@ -13,51 +54,126 @@ data/          données brutes, hors Git (tools/fetch_data.sh)
   raw/calipso/   vidéos Qualisys 6 caméras + calibration
   mannequins/    CesiumMan.glb, RiggedFigure.glb
   splats/        5 scènes superspl.at (SOG)
-mocap/         sessions Pose2Sim (tools/prepare_mocap.sh)
+  mpfb/          packs MakeHuman CC0 : tenue (suits02), peau et yeux (system assets)
+mocap/         sessions Pose2Sim : calipso (trial1, trial2), qualisys_cmj (saut),
+               aist_waack (danse du mode rave)
 blender/       fichiers .blend de travail (integration.blend)
+  mannequin.blend  mannequin MPFB maître : mesh habillé, textures, squelette, skin weights
+  mannequin_nu.blend  sauvegarde du mannequin avant habillage
+  animation/     un fichier de travail par prise (mocap, nettoyage, retouches)
   splats/        bibliothèques de décors, hors Git (tools/build_splat_libs.sh)
-retarget/      script Blender : BVH Pose2Sim → humain MPFB → GLB animé
-assets/        fichiers finaux partagés : GLB animés, splats allégés, scene.json
-  splats/        alignement de chaque décor (*.align.json)
+retarget/      scripts Blender : mannequin maître, BVH Pose2Sim → animation,
+               outils de retouche, export GLB
+assets/        fichiers finaux partagés par les deux moteurs
+  mannequins/    GLB animés, un par prise, et leur rapport (*.metrics.json)
+  splats/        alignement de chaque décor (*.align.json), panorama
+                 d'éclairage du mannequin (*.env.png)
+  musique/       boucle du mode rave (musique de la vidéo AIST hors Git, rythme original)
 web/           expérience web (desktop, mobile, WebXR)
 godot/         projet Godot 4.8 + addon GDGS : application autonome
                (exports web et APK casque à l'essai)
 tools/         scripts de récupération et de préparation
-docs/          énoncé, journal de bord, sources et licences, usage de l'IA
+docs/          pipeline, notes techniques et de tests, sources et licences, usage de l'IA
 ```
 
 ## Reproduire
 
 Prérequis : Blender 5.3+ (import SPZ natif), Node.js avec
 `@playcanvas/splat-transform` (testé en v3.13.1), Godot 4.8-stable et ses
-modèles d'export (addon GDGS déjà inclus dans `godot/addons/gdgs`),
+export templates (addon GDGS déjà inclus dans `godot/addons/gdgs`),
 [uv](https://docs.astral.sh/uv/) pour l'environnement Python de Pose2Sim.
 
 ```bash
 tools/fetch_data.sh          # données brutes (≈ 1,1 Go), idempotent
+tools/fetch_data.sh mpfb     # packs MakeHuman de la tenue, de la peau et des yeux (452 Mo)
 tools/prepare_mocap.sh       # session Pose2Sim dans mocap/calipso
 uv venv .venv --python 3.12  # environnement Pose2Sim (≈ 1,9 Go)
 uv pip install --python .venv -r mocap/requirements.txt   # versions exactes : mocap/requirements.lock.txt
-tools/run_pose2sim.sh        # pose 2D, triangulation, filtrage, augmentation, OpenSim (.trc, .mot)
-tools/retarget.sh trial1     # BVH Pose2Sim -> humain MPFB animé (assets/mannequins/mpfb_trial1.glb), idem trial2
+tools/run_pose2sim.sh        # pose 2D, triangulation, filtrage, marker augmentation, OpenSim (.trc, .mot)
+blender -b --python retarget/build_mannequin.py -- --force --tenue matcreator_mc-skinsuit_2022 \
+    --peau young_caucasian_male --yeux brown   # mannequin habillé, Blender 5.3 avec MPFB (sans option : mannequin nu)
+tools/retarget.sh trial1     # BVH -> blender/animation/trial1.blend -> assets/mannequins/mpfb_trial1.glb, idem trial2, saut, waack
+                             # autres sessions : mocap/qualisys_cmj/README.md (saut), mocap/aist_waack/README.md (danse)
+tools/export_animation.sh trial1   # après retouche dans Blender : GLB seul (docs/retouche-animation.md)
 tools/convert_splats.sh      # scènes SOG -> SPZ (data/splats/*/<nom>.spz)
 tools/build_splat_libs.sh    # bibliothèques Blender + alignements (assets/splats/*.align.json)
 tools/align_to_engines.py    # section « moteurs » des alignements (Y vers le haut)
 tools/echelle/mesures.py     # mesures d'échelle des décors ; ecrire_alignements.py les reporte
+tools/echelle/eclairage.py   # lumière du mannequin mesurée dans le décor (docs/ombres.md)
 tools/sync_godot_assets.sh   # décors .sog, alignements, GLB -> godot/assets/
-tools/sync_web_assets.sh     # LOD en flux, alignements, GLB -> web/assets/
+tools/sync_web_assets.sh     # LOD streaming, alignements, GLB -> web/assets/
 ```
 
 Puis, dans `blender/integration.blend` : exécuter
-`tools/blender/link_splat_libs.py` (éditeur de texte de Blender).
+`tools/blender/link_splat_libs.py` (Text Editor de Blender).
 
 Vue d'ensemble et état de chaque étape : [docs/pipeline.md](docs/pipeline.md).
+
+### Publier une version
+
+```bash
+tools/export_godot.sh         # exports Linux, Windows, macOS -> godot/build/release/ (archives, SHA256SUMS)
+tools/publish_release.sh      # release GitHub v<version> avec ces archives (--draft : brouillon)
+```
+
+Version : `config/version` dans `godot/project.godot`, à changer avant chaque
+nouvelle release. Prérequis : export templates Godot 4.8, décors `.sog`
+(`tools/sync_godot_assets.sh`), `gh` authentifié, commit poussé sur GitHub.
+
+### Hors dépôt
+
+Exclu par `.gitignore` (volumineux, régénérable ou sans droit de
+redistribution), et moyen de le récupérer :
+
+| Élément | Récupération |
+|---|---|
+| `data/` : vidéos, scènes SOG, mannequins de test, packs MakeHuman | `tools/fetch_data.sh` ; saut : téléchargement manuel ([note](mocap/qualisys_cmj/README.md)) ; danse : `tools/prepare_mocap_aist.sh` |
+| `.venv/` | `uv venv`, puis `uv pip install` (ci-dessus) |
+| Sorties intermédiaires de Pose2Sim : liens vers les vidéos, poses 2D, doublons `.c3d`, graphiques de filtrage, journaux | `tools/run_pose2sim.sh` (CALIPSO) ; commandes des notes de session pour le saut et la danse |
+| `blender/splats/` | `tools/build_splat_libs.sh` |
+| `godot/assets/decors/*.sog`, sauf `small-garden` | `tools/sync_godot_assets.sh` |
+| `aist_waack.ogg`, musique du mode rave | `tools/boucle_aist.py`, puis les deux scripts `sync_*` ; en son absence, rythme original `rythme_130.wav` |
+| `godot/build/` : exports et archives de release | `tools/export_godot.sh` ([godot/README.md](godot/README.md#export)) |
+
+## Mode dev : expérience web en local
+
+Le dossier `web/` se sert tel quel, sans étape de construction : PlayCanvas
+(`web/lib/`) et les fichiers publiés (`web/assets/`) sont versionnés.
+Commandes à lancer depuis la racine du dépôt :
+
+```bash
+python3 tools/serve_web.py web          # ordinateur seul : http://localhost:8060/
+python3 tools/serve_web.py web --https  # smartphone ou casque VR sur le même réseau Wi-Fi
+tools/sync_web_assets.sh                # après modification d'un GLB, d'un alignement ou d'un décor
+```
+
+Avec `--https` :
+
+- ouvrir, dans le navigateur de l'appareil, l'adresse `https://<IP locale>:8060/`
+  affichée au lancement : en `http://`, aucune réponse, même en `localhost` ;
+- pare-feu actif (ufw sous Ubuntu) : ouvrir le port au réseau local, sinon seule
+  la machine elle-même obtient la page :
+  `sudo ufw allow from 192.168.1.0/24 to any port 8060 proto tcp` ;
+- accepter une fois l'avertissement de sécurité : le certificat est auto-signé,
+  créé par openssl dans `~/.cache/serve_web/` et recréé si l'IP locale change ;
+- motif : hors `localhost`, le navigateur n'expose WebXR qu'en contexte
+  sécurisé ; en http, le bouton VR n'apparaît pas.
+
+Variantes : `--port 8061` si le port est pris ; `--gzip` pour compresser à la
+volée comme GitHub Pages (`npm run serve` dans `web/` fait de même) ; casque
+Quest ou téléphone Android en USB, débogage activé : `adb reverse tcp:8060 tcp:8060`,
+puis `http://localhost:8060/` sur l'appareil, sans certificat. Arrêt : Ctrl+C.
+
+Paramètres d'URL utiles (liste complète en tête de
+[web/src/main.js](web/src/main.js)) : `?decor=reading-room`, `?trial=saut`,
+`?rave=1` ou `?trial=waack` (rave et danse Waack), `?son=0`, `?play=0`, `?hud=1` (images/s et API graphique),
+`?device=webgl2`.
 
 ## Décors gaussian splatting dans Blender
 
 | Étape | Outil | Détail |
 |---|---|---|
-| SOG → SPZ | `splat-transform` | SPZ v4, ou v3 pour les scènes sans harmoniques sphériques (v4 refusé par Blender 5.3 dans ce cas) |
+| SOG → SPZ | `splat-transform` | SPZ v4, ou v3 pour les scènes sans spherical harmonics (SH) (v4 refusé par Blender 5.3 dans ce cas) |
 | SPZ → objet Blender | `wm.spz_import` natif | Objet POINTCLOUD : position, échelle, rotation, `radiance:*` |
 | Alignement | `build_splat_lib.py` | Empty racine : rotation 180° autour de Y (convention 3DGS, Y vers le bas), sol à z = 0, origine sur une zone dégagée |
 | Intégration | `link_splat_libs.py` | Collection `Decors` › `decor_<nom>` : un empty `DECOR_<nom>` par scène, instanciant la collection liée `SPLAT_<nom>` ; une seule sous-collection incluse |
@@ -67,7 +183,7 @@ et décocher la précédente (une collection exclue n'est ni affichée, ni rendu
 ni évaluée). Affiner le calage : déplacer l'empty `DECOR_<nom>` ; reporter la
 correction dans `assets/splats/<nom>.align.json` pour les moteurs.
 
-Scène en mètres, transformation de vue « Standard » (restitue les couleurs
+Scène en mètres, view transform « Standard » (restitue les couleurs
 capturées des splats). Contrôles visuels :
 [rendus Blender / vignettes superspl.at](docs/img/splats_blender_vs_superspl.png),
 [mannequin dans chaque décor](docs/img/splats_decors_mannequin.png).
@@ -75,6 +191,15 @@ capturées des splats). Contrôles visuels :
 ## Documentation
 
 - [Pipeline](docs/pipeline.md) : vue d'ensemble, étapes, conventions, verrous
-- [Journal de bord](docs/journal.md)
+- Captures : [saut Qualisys](mocap/qualisys_cmj/README.md),
+  [danse Waack AIST](mocap/aist_waack/README.md) : calibration, qualité, limites
+- [Ombre et lumière du mannequin](docs/ombres.md) : principe, réglages par décor,
+  exposition et teinte, mode rave, relighting
+- [Retouche de l'animation](docs/retouche-animation.md) : skin weights, poses, sol et
+  pieds dans Blender, sans perte à la relance des scripts
+- [Habillage du mannequin](docs/tests/habillage/README.md) : combinaison
+  intégrale MakeHuman, textures, mesures dans les deux moteurs
+- [Affinage des prises 1 et 2](docs/tests/affinage-prises/README.md) : contact
+  au sol mesuré face aux vidéos, corrections, avant / après
 - [Sources et licences](docs/sources.md)
 - [Usage de l'IA](docs/usage-ia.md)
