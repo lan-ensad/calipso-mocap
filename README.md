@@ -132,7 +132,6 @@ redistribution), et moyen de le récupérer :
 | Sorties intermédiaires de Pose2Sim : liens vers les vidéos, poses 2D, doublons `.c3d`, graphiques de filtrage, journaux | `tools/run_pose2sim.sh` (CALIPSO) ; commandes des notes de session pour le saut et la danse |
 | `blender/splats/` | `tools/build_splat_libs.sh` |
 | `godot/assets/decors/*.sog`, sauf `small-garden` | `tools/sync_godot_assets.sh` |
-| `aist_waack.ogg`, musique du mode rave | `tools/boucle_aist.py`, puis les deux scripts `sync_*` ; en son absence, rythme original `rythme_130.wav` |
 | `godot/build/` : exports et archives de release | `tools/export_godot.sh` ([godot/README.md](godot/README.md#export)) |
 
 ## Mode dev : expérience web en local

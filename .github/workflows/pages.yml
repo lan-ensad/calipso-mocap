@@ -54,7 +54,8 @@ jobs:
           banner="$(head -c 200 lib/playcanvas/playcanvas.min.mjs)"
           [[ "$banner" == *"Engine v$version "* ]] \
             || { echo "lib/playcanvas ne correspond pas à playcanvas $version : relancer npm install"; exit 1; }
-          for f in index.html src/main.js src/ombre-splat.mjs src/ambiance.mjs src/musique.mjs src/navigation.mjs assets/musique/rythme_130.wav \
+          for f in index.html src/main.js src/ombre-splat.mjs src/ambiance.mjs src/musique.mjs src/navigation.mjs \
+                   assets/musique/aist_waack.ogg assets/musique/rythme_130.wav \
                    lib/playcanvas/scripts/esm/shadow-catcher.mjs lib/playcanvas/scripts/esm/xr/xr-session.mjs \
                    assets/mannequins/mpfb_trial1.glb assets/mannequins/mpfb_trial2.glb assets/mannequins/mpfb_saut.glb assets/mannequins/mpfb_waack.glb \
                    assets/decors/small-garden/meta.json; do

@@ -124,8 +124,7 @@ repart au début de la nouvelle prise.
 ## Export
 
 Presets dans `export_presets.cfg`, communs aux trois plateformes : `.sog` et
-JSON ajoutés par filtre d'inclusion, CesiumMan exclu, musique AIST incluse si
-présente. Version : `config/version` dans `project.godot`.
+JSON ajoutés par filtre d'inclusion, CesiumMan exclu, musique AIST incluse. Version : `config/version` dans `project.godot`.
 
 | Preset | Sortie | Détail | Essai |
 |---|---|---|---|

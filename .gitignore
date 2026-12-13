@@ -40,11 +40,7 @@ godot/build/
 godot/assets/decors/*.sog
 !godot/assets/decors/small-garden.sog
 
-# Musique du mode rave tirée des vidéos AIST (redistribution interdite sans autorisation)
-# et ancienne musique du commerce, avec son outil de découpe : jamais dans le dépôt
-assets/musique/aist_*
-web/assets/musique/aist_*
-godot/assets/musique/aist_*
+# Ancienne musique du commerce, avec son outil de découpe : jamais dans le dépôt
 assets/musique/alive.*
 web/assets/musique/alive.*
 godot/assets/musique/alive.*

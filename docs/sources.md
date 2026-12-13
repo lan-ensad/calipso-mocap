@@ -92,8 +92,8 @@ Forward+ (bureau), Raster ailleurs.
 
 | Fichier | Origine | Droits |
 |---|---|---|
-| `aist_waack.ogg` | Bande son des vidéos de la danse (musique `mWA5` de l'AIST Dance Video Database, 130 BPM, identique dans les 9 vues) : 64 temps exacts depuis la première image, comme dans la vidéo ; fin et raccord de boucle reconstitués avec la mesure précédente (`tools/boucle_aist.py`) | [Conditions AIST](https://aistdancedb.ongaaccel.jp/terms_of_use/) : usage de recherche, redistribution interdite sans autorisation ; exclue du dépôt par `.gitignore`, mais présente dans l'application Godot exportée, donc dans les archives de release |
-| `rythme_130.wav` | Rythme original calculé par `tools/rythme_rave.py` | Libre ; joué quand la boucle est absente, donc sur un site construit depuis le dépôt |
+| `aist_waack.ogg` | Bande son des vidéos de la danse (musique `mWA5` de l'AIST Dance Video Database, 130 BPM, identique dans les 9 vues) : 64 temps exacts depuis la première image, comme dans la vidéo ; fin et raccord de boucle reconstitués avec la mesure précédente (`tools/boucle_aist.py`) | [Conditions AIST](https://aistdancedb.ongaaccel.jp/terms_of_use/) : usage de recherche, redistribution interdite sans autorisation ; présente dans le dépôt, sur le site web et dans les archives de release |
+| `rythme_130.wav` | Rythme original calculé par `tools/rythme_rave.py` | Libre ; joué quand la boucle est absente ou que le navigateur refuse le format Ogg Vorbis |
 
 ## Navigation
 
