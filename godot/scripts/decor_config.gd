@@ -114,6 +114,29 @@ func _parse(data: Dictionary, directory: String) -> void:
 
 
 ## Rotation raw -> aligned frame (R).
+## Decor file for a quality level: decimated copy <dir>/<folder>/<id>.sog
+## (tools/sync_godot_assets.sh, same frame as the original), or the original
+## when `folder` is empty or when the decor has no copy (already under the
+## level's count).
+func get_splat_path(folder: String) -> String:
+	return get_level_path(folder) if has_level(folder) else splat_path
+
+
+func get_level_path(folder: String) -> String:
+	return splat_path.get_base_dir().path_join(folder).path_join(id + ".sog")
+
+
+## True if a decimated copy exists for this level folder.
+func has_level(folder: String) -> bool:
+	return not folder.is_empty() and FileAccess.file_exists(get_level_path(folder))
+
+
+## True if the original decor is bundled (absent from the light builds, which
+## keep only the decimated copies, except for decors without copies).
+func has_original() -> bool:
+	return FileAccess.file_exists(splat_path)
+
+
 func get_basis() -> Basis:
 	return Basis.from_euler(Vector3(
 		deg_to_rad(rotation_deg.x), deg_to_rad(rotation_deg.y), deg_to_rad(rotation_deg.z)))

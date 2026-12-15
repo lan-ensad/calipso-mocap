@@ -9,7 +9,16 @@ const WORKGROUP_SIZE := 512
 const RADIX := 256
 const PARTITION_DIVISION := 8
 const PARTITION_SIZE := PARTITION_DIVISION * WORKGROUP_SIZE
-const MAX_RENDER_STATES := 4
+## Patched (CALIPSO): no longer used. The original kept one complete render
+## state per viewport size (up to 4), each with its own copy of every
+## per-splat buffer (≈ 476 bytes per gaussian, 2.4 GB for 5 M): entering full
+## screen doubled the video memory. A single state is now kept; a size change
+## only rebuilds the size-dependent resources (see _resize_gpu_state).
+const MAX_RENDER_STATES := 1
+## Render calls a retired size-dependent resource survives before being freed:
+## frames still in flight, and the screen-space shadow that samples the depth
+## texture until it rebinds on the next frame.
+const RETIRE_DELAY_CALLS := 3
 const FLOATS_PER_SPLAT := 60
 const FLOATS_PER_CULLED_SPLAT := 16
 const BYTES_PER_FLOAT := 4
@@ -45,10 +54,20 @@ class RenderState:
 	var shaders: Dictionary = {}
 	var pipelines: Dictionary = {}
 	var descriptors: Dictionary = {}
+	# Patched (CALIPSO): arrays captured by reference by the boundaries and
+	# render pipelines (GdgsRenderingDeviceContext.create_pipeline), updated in
+	# place on resize: descriptor set of each pass, dispatch size of the render.
+	var boundaries_sets: Array = [RID()]
+	var render_sets: Array = [RID()]
+	var render_dims: Array = [1, 1, 1]
 
+# Keyed by the current size, a single entry (read by scripts/screen_shadow.gd).
 var _render_states: Dictionary = {}
 var _render_state_lru: Array = []
 var _pending_gpu_cleanup := false
+# Patched (CALIPSO): size-dependent resources awaiting release, [context, RID, call].
+var _retired: Array = []
+var _render_calls := 0
 
 func has_render_states() -> bool:
 	return not _render_states.is_empty()
@@ -60,16 +79,29 @@ func flush_pending_cleanup() -> void:
 	if _pending_gpu_cleanup:
 		cleanup_all()
 
+## Patched (CALIPSO): one state whatever the size; a new size resizes it in
+## place instead of creating a second complete state.
 func get_or_create_render_state(texture_size: Vector2i):
-	var state: RenderState = _render_states.get(texture_size, null)
+	_render_calls += 1
+	_flush_retired(false)
+	var state: RenderState = null
+	if not _render_states.is_empty():
+		state = _render_states.values()[0]
 	if state == null:
 		state = RenderState.new()
-		state.texture_size = texture_size
-		state.tile_dims = (texture_size + Vector2i(TILE_SIZE - 1, TILE_SIZE - 1)) / TILE_SIZE
-		_render_states[texture_size] = state
-	_touch_render_state(texture_size)
-	_enforce_render_state_cache_limit()
+		_set_state_size(state, texture_size)
+	elif state.texture_size != texture_size:
+		_set_state_size(state, texture_size)
+		if state.context != null and not state.needs_gpu_rebuild:
+			_resize_gpu_state(state)
+	_render_states.clear()
+	_render_states[texture_size] = state
+	_render_state_lru = [texture_size]
 	return state
+
+func _set_state_size(state, texture_size: Vector2i) -> void:
+	state.texture_size = texture_size
+	state.tile_dims = (texture_size + Vector2i(TILE_SIZE - 1, TILE_SIZE - 1)) / TILE_SIZE
 
 func mark_all_render_states_needs_gpu_rebuild() -> void:
 	for state in _render_states.values():
@@ -131,10 +163,7 @@ func rebuild_gpu_state(state, point_count: int, unique_data_size: int, instance_
 	state.descriptors["splat_instance_ids"] = state.context.create_storage_buffer(point_count * 4 * 2)
 	state.descriptors["instance_transforms"] = state.context.create_storage_buffer(instance_count * 16 * BYTES_PER_FLOAT)
 	state.descriptors["uniforms"] = state.context.create_uniform_buffer(8 * 4)
-	state.descriptors["tile_bounds"] = state.context.create_storage_buffer(state.tile_dims.x * state.tile_dims.y * 2 * 4)
 	state.descriptors["tile_splat_pos"] = state.context.create_storage_buffer(4 * 4)
-	state.descriptors["render_texture"] = state.context.create_texture(state.texture_size, RenderingDevice.DATA_FORMAT_R32G32B32A32_SFLOAT)
-	state.descriptors["depth_texture"] = state.context.create_texture(state.texture_size, RenderingDevice.DATA_FORMAT_R32_SFLOAT)
 
 	var projection_set: RID = state.context.create_descriptor_set([
 		state.descriptors["splats"],
@@ -168,13 +197,38 @@ func rebuild_gpu_state(state, point_count: int, unique_data_size: int, instance_
 		state.descriptors["sort_values"]
 	], state.shaders["radix_downsweep"], 0)
 
-	var boundaries_set: RID = state.context.create_descriptor_set([
+	# Fresh arrays: the pipelines below capture them, and _create_size_resources
+	# fills them (tile bounds, textures, descriptor sets, dispatch size).
+	state.boundaries_sets = [RID()]
+	state.render_sets = [RID()]
+	state.render_dims = [1, 1, 1]
+	_create_size_resources(state)
+
+	state.pipelines["gsplat_projection"] = state.context.create_pipeline([ceili(point_count / 256.0), 1, 1], [projection_set], state.shaders["projection"])
+	state.pipelines["radix_sort_upsweep"] = state.context.create_pipeline([], [radix_upsweep_set], state.shaders["radix_upsweep"])
+	state.pipelines["radix_sort_spine"] = state.context.create_pipeline([RADIX, 1, 1], [radix_spine_set], state.shaders["radix_spine"])
+	state.pipelines["radix_sort_downsweep"] = state.context.create_pipeline([], [radix_downsweep_set], state.shaders["radix_downsweep"])
+	state.pipelines["gsplat_boundaries"] = state.context.create_pipeline([], state.boundaries_sets, state.shaders["boundaries"])
+	state.pipelines["gsplat_render"] = state.context.create_pipeline(state.render_dims, state.render_sets, state.shaders["render"])
+
+	state.needs_gpu_rebuild = false
+	state.needs_splat_upload = true
+	state.needs_instance_upload = true
+	state.needs_relight_upload = true
+
+## Patched (CALIPSO): resources that depend on the viewport size only, created
+## after the per-splat buffers (descriptor sets freed before them).
+func _create_size_resources(state) -> void:
+	var context: GdgsRenderingDeviceContext = state.context
+	state.descriptors["tile_bounds"] = context.create_storage_buffer(state.tile_dims.x * state.tile_dims.y * 2 * 4)
+	state.descriptors["render_texture"] = context.create_texture(state.texture_size, RenderingDevice.DATA_FORMAT_R32G32B32A32_SFLOAT)
+	state.descriptors["depth_texture"] = context.create_texture(state.texture_size, RenderingDevice.DATA_FORMAT_R32_SFLOAT)
+	state.boundaries_sets[0] = context.create_descriptor_set([
 		state.descriptors["histogram"],
 		state.descriptors["sort_keys"],
 		state.descriptors["tile_bounds"]
 	], state.shaders["boundaries"], 0)
-
-	var render_set: RID = state.context.create_descriptor_set([
+	state.render_sets[0] = context.create_descriptor_set([
 		state.descriptors["culled_splats"],
 		state.descriptors["sort_values"],
 		state.descriptors["tile_bounds"],
@@ -182,18 +236,33 @@ func rebuild_gpu_state(state, point_count: int, unique_data_size: int, instance_
 		state.descriptors["render_texture"],
 		state.descriptors["depth_texture"]
 	], state.shaders["render"], 0)
+	state.render_dims[0] = state.tile_dims.x
+	state.render_dims[1] = state.tile_dims.y
 
-	state.pipelines["gsplat_projection"] = state.context.create_pipeline([ceili(point_count / 256.0), 1, 1], [projection_set], state.shaders["projection"])
-	state.pipelines["radix_sort_upsweep"] = state.context.create_pipeline([], [radix_upsweep_set], state.shaders["radix_upsweep"])
-	state.pipelines["radix_sort_spine"] = state.context.create_pipeline([RADIX, 1, 1], [radix_spine_set], state.shaders["radix_spine"])
-	state.pipelines["radix_sort_downsweep"] = state.context.create_pipeline([], [radix_downsweep_set], state.shaders["radix_downsweep"])
-	state.pipelines["gsplat_boundaries"] = state.context.create_pipeline([], [boundaries_set], state.shaders["boundaries"])
-	state.pipelines["gsplat_render"] = state.context.create_pipeline([state.tile_dims.x, state.tile_dims.y, 1], [render_set], state.shaders["render"])
+## Patched (CALIPSO): new viewport size on a built state. The per-splat buffers
+## (data, sort, culled splats) are kept, so nothing is uploaded again; only the
+## tile bounds, both textures and the two descriptor sets using them are
+## recreated. The old ones are retired, freed a few calls later.
+func _resize_gpu_state(state) -> void:
+	var context: GdgsRenderingDeviceContext = state.context
+	# Descriptor sets first: freeing a texture also frees the sets that use it.
+	for rid in [state.boundaries_sets[0], state.render_sets[0],
+			state.descriptors["tile_bounds"].rid, state.descriptors["render_texture"].rid,
+			state.descriptors["depth_texture"].rid]:
+		_retired.append([context, rid, _render_calls])
+	_create_size_resources(state)
 
-	state.needs_gpu_rebuild = false
-	state.needs_splat_upload = true
-	state.needs_instance_upload = true
-	state.needs_relight_upload = true
+## Free the retired resources old enough (all of them if `all`).
+func _flush_retired(all: bool) -> void:
+	while not _retired.is_empty():
+		var entry: Array = _retired[0]
+		if not all and _render_calls - int(entry[2]) < RETIRE_DELAY_CALLS:
+			return
+		_retired.pop_front()
+		# Untyped: a freed context must not reach a typed variable.
+		var context: Variant = entry[0]
+		if is_instance_valid(context) and context.deletion_queue.queue.has(entry[1]):
+			context.deletion_queue.free_rid(context.device, entry[1])
 
 func upload_splats(state, point_data_byte: PackedByteArray, splat_instance_ids_byte: PackedByteArray) -> void:
 	if state.context == null or point_data_byte.is_empty() or splat_instance_ids_byte.is_empty():
@@ -229,6 +298,9 @@ func cleanup_state(state) -> void:
 	if state == null:
 		return
 	if state.context != null:
+		# Retired resources of this context go with it (its deletion queue).
+		var context: GdgsRenderingDeviceContext = state.context
+		_retired = _retired.filter(func(entry: Array) -> bool: return entry[0] != context)
 		state.context.free()
 		state.context = null
 	state.shaders.clear()
@@ -245,18 +317,3 @@ func cleanup_all() -> void:
 	_render_states.clear()
 	_render_state_lru.clear()
 	_pending_gpu_cleanup = false
-
-func _touch_render_state(texture_size: Vector2i) -> void:
-	var existing_index := _render_state_lru.find(texture_size)
-	if existing_index != -1:
-		_render_state_lru.remove_at(existing_index)
-	_render_state_lru.push_back(texture_size)
-
-func _enforce_render_state_cache_limit() -> void:
-	while _render_state_lru.size() > MAX_RENDER_STATES:
-		var stale_size = _render_state_lru[0]
-		_render_state_lru.remove_at(0)
-		var stale_state = _render_states.get(stale_size, null)
-		if stale_state != null:
-			cleanup_state(stale_state)
-			_render_states.erase(stale_size)

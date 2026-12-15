@@ -56,7 +56,16 @@ func load_shader(path: String) -> RID:
 		shader_cache[path] = deletion_queue.push(device.shader_create_from_spirv(shader_spirv))
 	return shader_cache[path]
 
+## Patched (CALIPSO): without data, the buffer is created empty and zeroed on
+## the GPU (buffer_clear). The original padded a zero-filled PackedByteArray up
+## to `size` and uploaded it: ≈ 2.4 GB of CPU arrays and staging copies for
+## 5 M gaussians (sort buffers, culled splats), kept by the driver, and most of
+## the freeze when a decor appears.
 func create_storage_buffer(size: int, data: PackedByteArray = PackedByteArray(), usage: int = 0) -> Descriptor:
+	if data.is_empty() and size > 0 and size % 4 == 0:
+		var rid := deletion_queue.push(device.storage_buffer_create(size, PackedByteArray(), usage))
+		device.buffer_clear(rid, 0, size)
+		return Descriptor.new(rid, RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER)
 	var buffer_data := data
 	if size > buffer_data.size():
 		var padding := PackedByteArray()

@@ -7,8 +7,10 @@ extends Node3D
 ## Data read at runtime (no alignment constant in the code):
 ## - res://assets/decors/<id>.align.json: decor transform, author
 ##   camera, light, mannequin position, credits (DecorConfig);
-## - res://assets/decors/<id>.sog: decor, decoded at load time (SogLoader).
-## These files are copied by tools/sync_godot_assets.sh.
+## - res://assets/decors/<id>.sog: decor, decoded at load time (SogLoader);
+##   res://assets/decors/basse|moyenne/<id>.sog: decimated copies for the
+##   lower quality levels ("Qualité" menu, see Quality).
+## These files are written by tools/sync_godot_assets.sh.
 ##
 ## Playback: takes looped and played from launch; play/pause button on the left of a
 ## frame by frame timeline (drag, or ← → once the timeline has been clicked).
@@ -35,6 +37,9 @@ extends Node3D
 ##   --teinte=<°>          scene hue (0 to 360), with --force=<0 to 100> in %;
 ##   --rave                rave party mode (Forward+), --calme: without pulsing,
 ##                         --muet: without music;
+##   --qualite=auto|basse|moyenne|haute  quality level for this run (default:
+##                         last choice in the menu, otherwise automatic, see Quality);
+##   --echelle-3d=<0.25-1> 3D render scale, overriding the level's one;
 ##   --spin=<deg/s>        automatic orbit (measurements in motion);
 ##   --bench=<s>           go through every decor: loading, settling,
 ##                         fps measurement for <s> s while orbiting, then quit;
@@ -77,10 +82,46 @@ const MANNEQUIN_CREDIT := "Mannequin et tenue MakeHuman/MPFB (CC0) · mouvement 
 const DEFAULT_SOURCE := "données CALIPSO (Université Paris 8)"
 const BENCH_SETTLE := 3.0
 const BENCH_SPIN := 20.0
+## Measurement after a decor appears: wait, then average the frame rate and
+## the GPU time per frame (GDGS compute passes included).
+const SMOOTHNESS_WAIT := 2.0
+const SMOOTHNESS_WINDOW := 4.0
+## Automatic quality: one level up when the GPU time stays under
+## AUTO_UPGRADE_GPU_MS, one level down under AUTO_MIN_FPS or over
+## AUTO_MAX_GPU_MS (video memory overflow, weak card). Measured on an RTX 3080
+## Laptop at 1280 x 720, whole frame: basse 4.0 to 4.3 ms, moyenne 8.0 to 9.4 ms
+## (2.0 to 2.3 times more), haute 13.6 to 16 ms; from 10 ms at basse, moyenne is
+## expected around 22 ms (45 fps).
+const AUTO_UPGRADE_GPU_MS := 10.0
+const AUTO_MAX_GPU_MS := 25.0
+const AUTO_MIN_FPS := 30.0
+## Quality chosen by hand: a lower level is suggested under this frame rate.
+const SMOOTHNESS_MIN_FPS := 24.0
+const HINT_DURATION := 8.0
 
 var _configs: Array[DecorConfig] = []
 var _decor_menu: OptionButton
 var _take_menu: OptionButton
+var _quality_menu: OptionButton
+var _quality: StringName = &"basse"
+## Automatic quality (no level chosen in the menu) and its ceiling on this
+## machine (lowered when a level proves too heavy).
+var _auto_quality := true
+var _auto_ceiling: StringName = &"basse"
+## Reason of an automatic level change, shown while the decor reloads.
+var _auto_note := ""
+## 3D render scale forced by --echelle-3d (negative: the level's scale).
+var _forced_render_scale := -1.0
+## Decor whose camera, light and mannequin placement are applied (a quality
+## change reloads the same decor without moving the camera).
+var _configured_decor_id := ""
+## Smoothness check: elapsed time and frames since the decor appeared,
+## levels already advised against, end time of the displayed hint (ms).
+var _smooth_clock := -1.0
+var _smooth_frames := 0
+var _smooth_gpu_ms := 0.0
+var _smooth_warned: Array[StringName] = []
+var _hint_until := 0
 var _spin_speed := 0.0
 var _initial_cam := "default"
 var _bench_duration := 0.0
@@ -144,7 +185,20 @@ func _ready() -> void:
 		var config := DecorConfig.from_file(DECOR_DIR, entry[0], entry[1])
 		if config != null:
 			_configs.append(config)
+	var quality := Quality.resolve(str(_instrumentation.get_option("qualite", "")))
+	if _instrumentation.has_flag("echelle-3d"):
+		_forced_render_scale = clampf(float(_instrumentation.get_option("echelle-3d", 1.0)), 0.25, 1.0)
+	_auto_quality = quality["auto"]
+	_auto_ceiling = Quality.auto_ceiling()
 	_build_menus()
+	_set_quality(_available_quality(quality["level"]))
+	# GPU time per frame, read by the automatic quality.
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+	print("[qualite] niveau=%s mode=%s source=%s plafond_auto=%s ram_go=%.1f gpu=%s echelle_3d=%.2f" % [
+		_quality, "auto" if _auto_quality else "choisi", quality["source"], _auto_ceiling,
+		Quality.get_ram_gb(),
+		["autre", "integre", "dedie", "virtuel", "cpu"][clampi(RenderingServer.get_video_adapter_type(), 0, 4)],
+		get_viewport().scaling_3d_scale])
 	_ambiance.setup(_world_environment.environment, _sun, _screen_shadow)
 	_ambiance.music = _music
 	_build_image_controls()
@@ -163,6 +217,8 @@ func _ready() -> void:
 	_camera.pick_point = _pick_point
 	_camera.mode_changed.connect(func(_orbiting: bool) -> void: _refresh_navigation())
 	_credit.meta_clicked.connect(func(meta: Variant) -> void: OS.shell_open(str(meta)))
+	# The loading panel also carries short hints: never in the way of a click.
+	_loading.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	_refresh_navigation()
 
@@ -214,6 +270,7 @@ func _process(delta: float) -> void:
 	if _bench_duration > 0.0:
 		_bench_step()
 	_sync_dance()
+	_check_smoothness(delta)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -277,13 +334,22 @@ func _select_decor(index: int) -> void:
 ## light, shadow catcher, camera and credits are ready before the splats.
 func _on_decor_loading(config: DecorConfig) -> void:
 	_instrumentation.hold()
-	_show_loading("Chargement du décor « %s »…" % config.title)
+	_smooth_clock = -1.0
+	if _auto_note.is_empty():
+		_show_loading("Chargement du décor « %s » (%s)…" % [config.title, Quality.label(_quality).to_lower()])
+	else:
+		_show_loading("%s : chargement en %s…" % [_auto_note, Quality.label(_quality).to_lower()])
+		_auto_note = ""
+	_screen_shadow.detach()
+	_instrumentation.context = "decor=%s qualite=%s" % [config.id, _quality]
+	if config.id == _configured_decor_id:
+		return
+	_configured_decor_id = config.id
 
 	_mannequin.position = config.mannequin_position
 	_mannequin.rotation = Vector3(0.0, deg_to_rad(config.mannequin_yaw), 0.0)
 	_catcher.position = config.mannequin_position + Vector3(0.0, 0.003, 0.0)
 	(_catcher.material_override as ShaderMaterial).set_shader_parameter("shadow_strength", config.shadow_strength)
-	_screen_shadow.detach()
 
 	var to_light := config.get_light_direction()
 	var up := Vector3.UP if absf(to_light.y) < 0.999 else Vector3.FORWARD
@@ -303,7 +369,6 @@ func _on_decor_loading(config: DecorConfig) -> void:
 			_camera.go_to_default()
 
 	_refresh_credit(config)
-	_instrumentation.context = "decor=%s" % config.id
 
 
 ## Light the mannequin with the decor lighting: measured direct source, and
@@ -348,8 +413,9 @@ func _apply_lighting(config: DecorConfig) -> void:
 
 func _on_decor_ready(config: DecorConfig, info: Dictionary) -> void:
 	_loading.visible = false
-	_instrumentation.context = "decor=%s splats=%d" % [config.id, int(info.get("count", 0))]
+	_instrumentation.context = "decor=%s qualite=%s splats=%d" % [config.id, _quality, int(info.get("count", 0))]
 	_instrumentation.release()
+	_restart_measure()
 
 
 func _on_decor_failed(config: DecorConfig, message: String) -> void:
@@ -380,6 +446,170 @@ func _build_menus() -> void:
 	_take_menu.item_selected.connect(
 		func(index: int) -> void: _choose_take(_take_menu.get_item_metadata(index)))
 	_menus.add_child(_take_menu)
+
+	_quality_menu = _make_menu("Qualité des décors : automatique par défaut, adaptée à la machine")
+	_quality_menu.add_item("Qualité auto", 0)
+	_quality_menu.set_item_metadata(0, &"auto")
+	_quality_menu.set_item_tooltip(0, "Départ en qualité basse, puis niveau ajusté à la machine d'après la fluidité mesurée")
+	for i in Quality.ORDER.size():
+		var level := Quality.ORDER[i]
+		_quality_menu.add_item(Quality.label(level), i + 1)
+		_quality_menu.set_item_metadata(i + 1, level)
+		var available := _is_quality_available(level)
+		var missing := "Décors d'origine absents de la version light : télécharger la version full" \
+			if Quality.folder(level).is_empty() else "Décors réduits absents de cette version (tools/sync_godot_assets.sh)"
+		_quality_menu.set_item_disabled(i + 1, not available)
+		_quality_menu.set_item_tooltip(i + 1, Quality.detail(level) if available else missing)
+	_quality_menu.item_selected.connect(_on_quality_menu)
+	_menus.add_child(_quality_menu)
+
+
+# --- Quality -----------------------------------------------------------------------
+
+## Apply a quality level: render scale, decor files (the displayed decor is
+## reloaded), menu.
+func _set_quality(level: StringName) -> void:
+	_quality = level
+	_refresh_quality_menu()
+	Quality.apply_render_scale(get_viewport(),
+		_forced_render_scale if _forced_render_scale > 0.0 else Quality.render_scale(level))
+	_stage.set_quality_folder(Quality.folder(level))
+
+
+## "Qualité" menu: automatic mode (shows the current level), or a level chosen
+## by hand, saved for the next launches.
+func _refresh_quality_menu() -> void:
+	_quality_menu.set_item_text(0, "Qualité auto : %s" % String(_quality) if _auto_quality else "Qualité auto")
+	for i in _quality_menu.item_count:
+		if _quality_menu.get_item_metadata(i) == (&"auto" if _auto_quality else _quality):
+			_quality_menu.select(i)
+
+
+func _on_quality_menu(index: int) -> void:
+	var choice: StringName = _quality_menu.get_item_metadata(index)
+	if choice == &"auto":
+		# Fresh adaptation: the limit left by an earlier overload is forgotten.
+		_auto_quality = true
+		Quality.clear_choice()
+		Quality.save_auto_limit(&"")
+		_auto_ceiling = Quality.auto_ceiling()
+		print("[qualite] mode automatique (menu)")
+		_refresh_quality_menu()
+		if not _stage.is_loading() and _stage.current != null:
+			_restart_measure()
+		return
+	_auto_quality = false
+	Quality.save_choice(choice)
+	print("[qualite] niveau=%s (menu, enregistré)" % choice)
+	_set_quality(choice)
+
+
+## True if the build holds the files of this level: every original decor for
+## haute (missing from the light builds), at least one decimated copy otherwise.
+func _is_quality_available(level: StringName) -> bool:
+	var level_folder := Quality.folder(level)
+	for config in _configs:
+		if level_folder.is_empty() and not config.has_original():
+			return false
+		if not level_folder.is_empty() and config.has_level(level_folder):
+			return true
+	return level_folder.is_empty()
+
+
+## The wanted level if the build holds it, otherwise the nearest one: above
+## first (a missing copy level), then below (haute in a light build).
+func _available_quality(level: StringName) -> StringName:
+	var wanted := Quality.ORDER.find(level)
+	var candidates := range(wanted, Quality.ORDER.size()) + range(wanted - 1, -1, -1)
+	for i in candidates:
+		if _is_quality_available(Quality.ORDER[i]):
+			if Quality.ORDER[i] != level:
+				push_warning("[qualite] niveau %s absent de cette version, %s à la place" % [level, Quality.ORDER[i]])
+			return Quality.ORDER[i]
+	return level
+
+
+func _restart_measure() -> void:
+	_smooth_clock = 0.0
+	_smooth_frames = 0
+	_smooth_gpu_ms = 0.0
+
+
+## Once a decor is shown, average the frame rate and the GPU time for a few
+## seconds, then adapt the automatic quality, or suggest a lower level to a
+## hand-picked one. Not during measurements (bench, capture, hidden
+## interface); restarted while the window is minimized (frames not drawn).
+func _check_smoothness(delta: float) -> void:
+	if _hint_until > 0 and Time.get_ticks_msec() > _hint_until:
+		_hint_until = 0
+		if not _stage.is_loading():
+			_loading.visible = false
+	if _smooth_clock < 0.0 or _bench_duration > 0.0 or not _ui.visible:
+		return
+	if get_window().mode == Window.MODE_MINIMIZED:
+		_restart_measure()
+		return
+	_smooth_clock += delta
+	if _smooth_clock < SMOOTHNESS_WAIT:
+		return
+	_smooth_frames += 1
+	_smooth_gpu_ms += RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
+	if _smooth_clock < SMOOTHNESS_WAIT + SMOOTHNESS_WINDOW:
+		return
+	var fps := _smooth_frames / (_smooth_clock - SMOOTHNESS_WAIT)
+	var gpu_ms := _smooth_gpu_ms / maxi(_smooth_frames, 1)
+	_smooth_clock = -1.0
+	print("[qualite] mesure : %.0f i/s, GPU %.1f ms par image (%s, %s)" % [
+		fps, gpu_ms, _quality, "auto" if _auto_quality else "choisi"])
+	if _auto_quality:
+		_adapt_quality(fps, gpu_ms)
+	else:
+		_suggest_lower_quality(fps)
+
+
+## Automatic quality: one level down when the image is not smooth (that level
+## then becomes out of reach, on later launches too), one level up when the
+## GPU has room, never above the machine's ceiling; the level reached is saved
+## for the next launches.
+func _adapt_quality(fps: float, gpu_ms: float) -> void:
+	# A decor without decimated copies (Jardin) costs the same at every level:
+	# its measurement says nothing about the other decors.
+	if _stage.current == null or not _stage.current.has_level(Quality.folder(Quality.ORDER[0])):
+		return
+	var index := Quality.ORDER.find(_quality)
+	var heavy := fps < AUTO_MIN_FPS or gpu_ms > AUTO_MAX_GPU_MS
+	if heavy and index > 0 and _is_quality_available(Quality.ORDER[index - 1]):
+		_auto_ceiling = Quality.ORDER[index - 1]
+		Quality.save_auto_limit(_auto_ceiling)
+		_auto_step(_auto_ceiling, "Image peu fluide (%d i/s)" % roundi(fps))
+		return
+	var next: StringName = Quality.ORDER[mini(index + 1, Quality.ORDER.size() - 1)]
+	if not heavy and gpu_ms <= AUTO_UPGRADE_GPU_MS and index < Quality.ORDER.find(_auto_ceiling) \
+			and _is_quality_available(next):
+		_auto_step(next, "Marge disponible")
+		return
+	Quality.save_auto(_quality)
+
+
+func _auto_step(level: StringName, reason: String) -> void:
+	print("[qualite] auto : %s -> %s (%s)" % [_quality, level, reason])
+	Quality.save_auto(level)
+	_auto_note = "Qualité adaptée à la machine (%s)" % reason.to_lower()
+	_set_quality(level)
+
+
+## Level chosen by hand: suggest a lower level available (once per level).
+func _suggest_lower_quality(fps: float) -> void:
+	if fps >= SMOOTHNESS_MIN_FPS or _smooth_warned.has(_quality):
+		return
+	var index := Quality.ORDER.find(_quality)
+	for i in range(index - 1, -1, -1):
+		if _is_quality_available(Quality.ORDER[i]):
+			_smooth_warned.append(_quality)
+			_show_loading("Image peu fluide (%d i/s) : choisir « %s » ou « Qualité auto » dans le menu en haut à gauche." % [
+				roundi(fps), Quality.label(Quality.ORDER[i])])
+			_hint_until = Time.get_ticks_msec() + int(HINT_DURATION * 1000.0)
+			return
 
 
 ## "Image" and "Rave" buttons below the author view, and settings panel:
@@ -838,7 +1068,7 @@ func _is_over_ui(pos: Vector2) -> bool:
 	if not _ui.visible:
 		return false
 	var controls: Array[Control] = [_transport, _author_button, _credit, _image_button, _rave_button, _sound_button,
-		_fullscreen_button, _navigation_button, _image_panel, _decor_menu, _take_menu]
+		_fullscreen_button, _navigation_button, _image_panel, _decor_menu, _take_menu, _quality_menu]
 	for c in controls:
 		if c.is_visible_in_tree() and c.get_global_rect().has_point(pos):
 			return true
@@ -894,8 +1124,8 @@ func _escape_bbcode(text: String) -> String:
 func _bench_next() -> void:
 	_bench_index += 1
 	if _bench_index >= _configs.size():
-		print("[bench] résumé (orbite %d°/s, fenêtre %dx%d, %.0f s par décor) :" % [
-			BENCH_SPIN, get_viewport().get_visible_rect().size.x,
+		print("[bench] résumé (qualité %s, échelle 3D %.2f, orbite %d°/s, fenêtre %dx%d, %.0f s par décor) :" % [
+			_quality, get_viewport().scaling_3d_scale, BENCH_SPIN, get_viewport().get_visible_rect().size.x,
 			get_viewport().get_visible_rect().size.y, _bench_duration])
 		for row in _bench_rows:
 			print("[bench]   " + row)

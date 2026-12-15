@@ -7,45 +7,55 @@ gaussian splatting → application desktop et expérience web.
 
 ## Télécharger
 
-Application desktop, prête à lancer : **[dernière release](../../releases/latest)**.
+Application desktop, prête à lancer : **[dernière release](../../releases/latest)**,
+en deux versions par système :
 
-| Système | Archive | Lancer |
+- **light** (≈ 250 Mo) : qualités basse et moyenne, décors réduits à 1 et 2,5
+  millions de gaussiennes ; convient à la plupart des ordinateurs ;
+- **full** (≈ 520 Mo) : ajoute la qualité haute, décors d'origine de 4 à 5,7
+  millions de gaussiennes, pour une carte de 8 Go de mémoire vidéo.
+
+| Système | Archives | Lancer |
 |---|---|---|
-| Linux x86_64 | `calipso-mocap-<version>-linux.tar.gz` | extraire, puis `./calipso-mocap.x86_64` |
-| Windows x86_64 | `calipso-mocap-<version>-windows.zip` | extraire, puis `calipso-mocap.exe` |
-| macOS, à l'essai (voir ci-dessous) | `calipso-mocap-<version>-macos.zip` | extraire, puis ouvrir `calipso-mocap.app` |
+| Linux x86_64 | `calipso-mocap-<version>-linux-light.tar.gz`, `…-linux-full.tar.gz` | extraire, puis `./calipso-mocap.x86_64` |
+| Windows x86_64 | `calipso-mocap-<version>-windows-light.zip`, `…-windows-full.zip` | extraire, puis `calipso-mocap.exe` |
+| macOS, à l'essai (voir ci-dessous) | `calipso-mocap-<version>-macos-light.zip`, `…-macos-full.zip` | extraire, puis ouvrir `calipso-mocap.app` |
 
 Applications non signées : SmartScreen (Windows) et Gatekeeper (macOS) bloquent
 le premier lancement. Marche à suivre dans les notes de la release et dans le
 `LISEZMOI.txt` de chaque archive. Commandes et options : [godot/README.md](godot/README.md).
 
-> [!WARNING]
-> **Application gourmande.** Quatre des cinq décors comptent 4 à 5,7 millions de
-> gaussiennes, triées et rendues à chaque image par compute shaders (Jardin :
-> 0,7 million). Le coût suit le nombre de gaussiennes plus que la résolution.
+> [!NOTE]
+> **Qualité adaptée à la machine.** Quatre des cinq décors comptent 4 à 5,7 millions
+> de gaussiennes, triées et rendues à chaque image par compute shaders (Jardin :
+> 0,7 million). Menu « Qualité » en haut à gauche, automatique par défaut : départ
+> en qualité basse, puis niveau ajusté d'après la fluidité mesurée et retenu pour
+> les lancements suivants ([godot/README.md](godot/README.md#niveaux-de-qualité)).
+
+| Qualité | Décors | Machine visée | Mesuré : GPU par image, mémoire vidéo, RAM |
+|---|---|---|---|
+| basse (départ) | réduits à 1 million de gaussiennes, rendu 3D à 75 % | 2 Go de mémoire vidéo, 8 Go de RAM | 4,0 à 4,3 ms ; 0,7 Go ; 1,1 Go |
+| moyenne (plafond automatique) | réduits à 2,5 millions | 4 Go de mémoire vidéo, 16 Go de RAM | 8,0 à 9,4 ms ; 1,4 Go ; 1,5 Go |
+| haute (au choix dans le menu, version full) | d'origine, 4 à 5,7 millions | 8 Go de mémoire vidéo, 16 Go de RAM | 13,6 à 16 ms ; 2,1 à 2,9 Go ; 2,3 Go |
+
+Mesures : RTX 3080 Laptop, 1280 × 720, vue par défaut ; mémoire vidéo comptée par
+Godot, RAM = baisse de la mémoire disponible du système (Capitole). Godot ne
+donne pas la taille de la mémoire vidéo : le mode automatique ne dépasse pas la
+qualité moyenne, et reste en basse avec un GPU intégré ou moins de 12 Go de RAM.
+Changer de décor fige l'image 0,15 s (basse) à 0,7 s (haute) ; agrandir la
+fenêtre ou passer en plein écran ne réserve plus de mémoire vidéo supplémentaire.
 
 | | Linux, Windows | macOS (Apple Silicon) |
 |---|---|---|
-| Conseillé | carte graphique dédiée compatible Vulkan, 8 Go de mémoire vidéo ; 16 Go de RAM | à l'essai : 16 Go de mémoire au moins, sans garantie de fluidité |
-| Mesuré | RTX 3080 Laptop, 1280 × 720 : 57 à 99 i/s (Jardin : 210) ; par décor de 5 M, 4,6 à 5 Go de mémoire vidéo et 6,6 à 7,3 Go de RAM, 8,6 Go en pointe au changement de décor | M2 : ralentissement très important |
-| Essayé | Linux ; Windows sous Wine seulement (53 i/s) | M2 seulement ; Mac Intel non essayé |
-
-Points communs : changer de décor fige l'image 2 à 3 s (envoi des données au
-GPU) ; chaque nouvelle taille de fenêtre, plein écran compris, réserve
-environ 2,4 Go de plus sur la carte graphique pour un décor de 5 M (jusqu'à
-quatre tailles gardées).
+| Minimum | carte graphique compatible Vulkan, 2 Go de mémoire vidéo ; 8 Go de RAM | à l'essai : 8 Go de mémoire, qualité basse |
+| Essayé | Linux ; Windows sous Wine seulement | M2, avant les niveaux de qualité : ralentissement très important ; Mac Intel non essayé |
 
 **Spécificité macOS.** Sur Apple Silicon, processeur et GPU partagent la même
-mémoire : mémoire vidéo et RAM ci-dessus s'y additionnent en partie, soit de
-l'ordre de 6 à 12 Go pour un seul décor de 5 M, au-delà des 8 Go de nombreux Mac.
-Le GPU intégré d'un M1 ou d'un M2 offre aussi 4 à 5 fois moins de calcul et de
-bande passante que la carte de mesure, et l'écran Retina double la définition
-en largeur comme en hauteur. En attendant des
-décors allégés pour macOS, partir du Jardin et éviter le plein écran :
-
-```bash
-./calipso-mocap.app/Contents/MacOS/* -- --decor=2
-```
+mémoire, et le GPU intégré d'un M1 ou d'un M2 offre 4 à 5 fois moins de calcul
+et de bande passante que la carte de mesure ; l'écran Retina double en outre la
+définition en largeur comme en hauteur. Le mode automatique y reste donc en
+qualité basse et la version light suffit ; la qualité haute (décors d'origine)
+dépasse la mémoire de nombreux Mac.
 
 ## Arborescence
 
@@ -102,7 +112,7 @@ tools/build_splat_libs.sh    # bibliothèques Blender + alignements (assets/spla
 tools/align_to_engines.py    # section « moteurs » des alignements (Y vers le haut)
 tools/echelle/mesures.py     # mesures d'échelle des décors ; ecrire_alignements.py les reporte
 tools/echelle/eclairage.py   # lumière du mannequin mesurée dans le décor (docs/ombres.md)
-tools/sync_godot_assets.sh   # décors .sog, alignements, GLB -> godot/assets/
+tools/sync_godot_assets.sh   # décors .sog et copies réduites par qualité, alignements, GLB -> godot/assets/
 tools/sync_web_assets.sh     # LOD streaming, alignements, GLB -> web/assets/
 ```
 
@@ -114,13 +124,16 @@ Vue d'ensemble et état de chaque étape : [docs/pipeline.md](docs/pipeline.md).
 ### Publier une version
 
 ```bash
-tools/export_godot.sh         # exports Linux, Windows, macOS -> godot/build/release/ (archives, SHA256SUMS)
+tools/export_godot.sh         # exports Linux, Windows, macOS, en light et full -> godot/build/release/ (archives, SHA256SUMS)
+tools/publish_release.sh --notes-only   # aperçu des notes de la release
 tools/publish_release.sh      # release GitHub v<version> avec ces archives (--draft : brouillon)
 ```
 
 Version : `config/version` dans `godot/project.godot`, à changer avant chaque
-nouvelle release. Prérequis : export templates Godot 4.8, décors `.sog`
-(`tools/sync_godot_assets.sh`), `gh` authentifié, commit poussé sur GitHub.
+nouvelle release. Prérequis : export templates Godot 4.8, décors `.sog` et
+leurs copies réduites (`tools/sync_godot_assets.sh`), `gh` authentifié, commit
+poussé sur GitHub. Les notes de la release présentent les deux versions (light,
+full) avec leurs liens de téléchargement et leurs tailles.
 
 ### Hors dépôt
 
@@ -133,7 +146,7 @@ redistribution), et moyen de le récupérer :
 | `.venv/` | `uv venv`, puis `uv pip install` (ci-dessus) |
 | Sorties intermédiaires de Pose2Sim : liens vers les vidéos, poses 2D, doublons `.c3d`, graphiques de filtrage, journaux | `tools/run_pose2sim.sh` (CALIPSO) ; commandes des notes de session pour le saut et la danse |
 | `blender/splats/` | `tools/build_splat_libs.sh` |
-| `godot/assets/decors/*.sog`, sauf `small-garden` | `tools/sync_godot_assets.sh` |
+| `godot/assets/decors/*.sog`, sauf `small-garden`, et `godot/assets/decors/{basse,moyenne}/*.sog` | `tools/sync_godot_assets.sh` |
 | `godot/build/` : exports et archives de release | `tools/export_godot.sh` ([godot/README.md](godot/README.md#export)) |
 
 ## Mode dev : expérience web en local

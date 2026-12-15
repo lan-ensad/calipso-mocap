@@ -15,7 +15,9 @@ class_name DecorStage
 ##      GPU buffers and uploads the data (main thread blocked ≈ 2 to 4 s
 ##      for 5 M gaussians, addon code);
 ##   4. decor_ready signal three frames after attachment, once the upload is done.
-## Only one decor in memory at a time.
+## Only one decor in memory at a time. The file depends on the quality level
+## (quality_folder, see Quality and DecorConfig.get_splat_path): changing the
+## level reloads the displayed decor from the matching file.
 
 signal decor_loading(config: DecorConfig)
 signal decor_ready(config: DecorConfig, info: Dictionary)
@@ -29,11 +31,16 @@ const SETTLE_FRAMES := 3
 
 var current: DecorConfig
 var current_info: Dictionary = {}
+## File of the displayed decor.
+var current_path := ""
+## Folder of the decimated copies of the quality level ("" = original decors).
+var quality_folder := ""
 
 var _splat: Node3D
 var _task_id := -1
 var _task_result: Dictionary = {}
 var _loading_config: DecorConfig
+var _loading_path := ""
 var _pending_config: DecorConfig
 var _settling: DecorConfig
 var _settle_frames := 0
@@ -53,19 +60,39 @@ func request(config: DecorConfig) -> void:
 	if is_loading():
 		_pending_config = config
 		return
-	if current != null and current.id == config.id and _splat != null:
+	if current != null and current.id == config.id and current_path == _path_for(config) and _splat != null:
 		return
 	_start(config)
+
+
+## Change the quality level; the displayed (or requested) decor is reloaded
+## from the file of the new level if it differs.
+func set_quality_folder(folder: String) -> void:
+	if folder == quality_folder:
+		return
+	quality_folder = folder
+	var shown := _pending_config
+	for candidate in [_loading_config, _settling, current]:
+		if shown == null:
+			shown = candidate
+	if shown != null:
+		request(shown)
+
+
+func _path_for(config: DecorConfig) -> String:
+	return config.get_splat_path(quality_folder)
 
 
 func _start(config: DecorConfig) -> void:
 	_free_splat()
 	current = null
 	current_info = {}
+	current_path = ""
+	var path := _path_for(config)
 	_loading_config = config
+	_loading_path = path
 	decor_loading.emit(config)
-	print("[decor] chargement de %s (%s)" % [config.id, config.splat_path])
-	var path := config.splat_path
+	print("[decor] chargement de %s (%s)" % [config.id, path])
 	var allow_gpu := allow_gpu_decode
 	_task_result = {}
 	var result := _task_result
@@ -84,11 +111,13 @@ func _process(_delta: float) -> void:
 	WorkerThreadPool.wait_for_task_completion(_task_id)
 	_task_id = -1
 	var config := _loading_config
+	var path := _loading_path
 	var result := _task_result
 	_loading_config = null
+	_loading_path = ""
 	_task_result = {}
 
-	if _take_pending(config):
+	if _take_pending(config, path):
 		result.clear()
 		return
 	if not bool(result.get("ok", false)):
@@ -96,20 +125,21 @@ func _process(_delta: float) -> void:
 		push_error("[decor] échec du chargement de %s : %s" % [config.id, message])
 		decor_failed.emit(config, message)
 		return
-	_attach(config, result)
+	_attach(config, result, path)
 
 
-## Serve a request received while `loaded` was loading (another decor).
-func _take_pending(loaded: DecorConfig) -> bool:
+## Serve a request received while `loaded` was loading from `loaded_path`
+## (another decor, or the same one at another quality level).
+func _take_pending(loaded: DecorConfig, loaded_path: String) -> bool:
 	var next := _pending_config
 	_pending_config = null
-	if next == null or next.id == loaded.id:
+	if next == null or (next.id == loaded.id and _path_for(next) == loaded_path):
 		return false
 	_start(next)
 	return true
 
 
-func _attach(config: DecorConfig, result: Dictionary) -> void:
+func _attach(config: DecorConfig, result: Dictionary, path: String) -> void:
 	var t0 := Time.get_ticks_usec()
 	scale = Vector3.ONE * config.scale
 	var splat := GaussianSplatNode.new()
@@ -125,6 +155,7 @@ func _attach(config: DecorConfig, result: Dictionary) -> void:
 	var timings: Dictionary = result.get("timings", {})
 	timings["attach_ms"] = (Time.get_ticks_usec() - t0) / 1000.0
 	current = config
+	current_path = path
 	current_info = {
 		"count": int(result.get("count", 0)),
 		"centre": centre,
@@ -151,7 +182,7 @@ func _finish_settling() -> void:
 		str(current_info["centre"]), config.scale, " ".join(parts)])
 	if not config.defaulted.is_empty():
 		print("[decor] %s : valeurs par défaut pour %s" % [config.id, ", ".join(config.defaulted)])
-	if _take_pending(config):
+	if _take_pending(config, current_path):
 		return
 	decor_ready.emit(config, current_info)
 

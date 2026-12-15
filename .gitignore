@@ -36,9 +36,12 @@ godot/build/
 # Archives d'export de l'application : publiées en release GitHub (tools/export_godot.sh)
 /*.tar.gz
 /*.zip
-# Décors regroupés (.sog, 59 à 75 Mo) : régénérés par tools/sync_godot_assets.sh
+# Décors regroupés (.sog, 59 à 75 Mo) et leurs copies réduites par niveau de qualité
+# (basse/, moyenne/, avec leur empreinte .build) : régénérés par tools/sync_godot_assets.sh
 godot/assets/decors/*.sog
 !godot/assets/decors/small-garden.sog
+godot/assets/decors/*/*.sog
+godot/assets/decors/*/*.sog.build
 
 # Ancienne musique du commerce, avec son outil de découpe : jamais dans le dépôt
 assets/musique/alive.*
