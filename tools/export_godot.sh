@@ -131,7 +131,9 @@ write_readme() {
     case "$platform" in
       linux)
         echo "Lancer : ./$NAME.x86_64 (garder $NAME.pck dans le même dossier)."
-        echo "Minimum : carte graphique compatible Vulkan, 2 Go de mémoire vidéo, 8 Go de RAM." ;;
+        echo "Minimum : carte graphique compatible Vulkan, 2 Go de mémoire vidéo, 8 Go de RAM."
+        echo "Casque VR : démarrer SteamVR (HTC Vive, Valve Index) ou le runtime OpenXR du"
+        echo "casque, puis bouton « VR » (touche V), ou : ./$NAME.x86_64 --xr-mode on" ;;
       windows)
         echo "Lancer : $NAME.exe (garder $NAME.pck dans le même dossier)."
         echo "Application non signée : si SmartScreen bloque le lancement,"
@@ -139,7 +141,9 @@ write_readme() {
         echo "Minimum : carte graphique compatible Vulkan, 2 Go de mémoire vidéo, 8 Go de RAM."
         echo "Ordinateur portable : brancher sur secteur ; si l'image reste lente,"
         echo "vérifier que l'application utilise la carte dédiée (Paramètres > Système >"
-        echo "Affichage > Graphiques > $NAME.exe > Hautes performances)." ;;
+        echo "Affichage > Graphiques > $NAME.exe > Hautes performances)."
+        echo "Casque VR : démarrer SteamVR (HTC Vive, Valve Index) ou le runtime OpenXR du"
+        echo "casque (Quest : Link), puis bouton « VR » (touche V), ou : $NAME.exe --xr-mode on" ;;
       macos)
         echo "Lancer : $NAME.app."
         echo "Application signée ad hoc, non notariée : au premier lancement, macOS"
@@ -160,6 +164,11 @@ write_readme() {
     echo "dans le menu."
     echo
     echo "Caméra en orbite autour du mannequin au lancement (O : vol libre ou orbite)."
+    if [[ "$platform" != macos ]]; then
+      echo "Dans le casque : pavé gauche pour marcher, bord du pavé droit pour tourner,"
+      echo "gâchette droite lecture/pause, poignée droite prise suivante, poignée gauche"
+      echo "décor suivant, gâchette gauche rave, menu pour revenir devant le mannequin."
+    fi
     echo "Touches : Espace lecture/pause · 1 à 5 décors · T prise suivante · R rave ·"
     echo "M son · P ou F11 plein écran. Options de lancement (après « -- ») et gestes :"
     echo "godot/README.md du dépôt."

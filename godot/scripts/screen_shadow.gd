@@ -19,6 +19,10 @@ const SHADER := preload("res://shaders/shadow_screen.gdshader")
 @export var fallback: GeometryInstance3D
 ## Disable screen space (--ombre=plan option) or any shadow (--ombre=aucune).
 var mode := "ecran"
+## True in a headset (two views): the GDGS depth holds the last eye only, so the
+## screen-space effects (this shadow, the rave wash) would be offset in the other
+## one; the ground plane takes over.
+var stereo := false
 ## True during the rave: shadow drawn with the spotlights (ambiance.gd). Otherwise this quad
 ## would react to their light and darken the decor in squares.
 var suspended := false
@@ -51,9 +55,9 @@ func detach() -> void:
 	_show_screen(false)
 
 
-## Decor depth for another screen-space effect (rave), or null.
+## Decor depth for another screen-space effect (rave), or null (also in stereo).
 func get_depth_texture() -> Texture2D:
-	return _depth if _depth.texture_rd_rid.is_valid() else null
+	return _depth if _depth.texture_rd_rid.is_valid() and not stereo else null
 
 
 ## Decor distance along the view axis (m) under an image point (0 to 1),
@@ -90,7 +94,7 @@ func _process(_delta: float) -> void:
 	var rid := _find_depth()
 	if rid != _depth.texture_rd_rid:
 		_bind_depth(rid)
-	_show_screen(rid.is_valid() and mode == "ecran")
+	_show_screen(rid.is_valid() and mode == "ecran" and not stereo)
 
 
 ## Rebind the texture to the material on every change: clearing then filling

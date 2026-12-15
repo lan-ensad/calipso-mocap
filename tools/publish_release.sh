@@ -112,6 +112,8 @@ asset_link() {
   echo "> d'après la fluidité mesurée et retenu pour les lancements suivants ; menu"
   echo "> « Qualité » en haut à gauche pour le fixer. Minimum (Linux, Windows) : carte"
   echo "> graphique compatible Vulkan, 2 Go de mémoire vidéo, 8 Go de RAM."
+  echo "> **Casque VR** (Windows, Linux) : bouton « VR » de l'application, avec SteamVR"
+  echo "> (HTC Vive, Valve Index) ou un autre runtime OpenXR (Quest par Link)."
   echo "> **macOS à l'essai** : sur Apple Silicon, mémoire partagée entre processeur et"
   echo "> GPU ; la qualité automatique y reste basse, la version light suffit."
   echo ">"

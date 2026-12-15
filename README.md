@@ -21,6 +21,10 @@ en deux versions par système :
 | Windows x86_64 | `calipso-mocap-<version>-windows-light.zip`, `…-windows-full.zip` | extraire, puis `calipso-mocap.exe` |
 | macOS, à l'essai (voir ci-dessous) | `calipso-mocap-<version>-macos-light.zip`, `…-macos-full.zip` | extraire, puis ouvrir `calipso-mocap.app` |
 
+Casque de réalité virtuelle (Windows, Linux) : bouton « VR » de l'application, avec
+SteamVR (HTC Vive, Valve Index) ou un autre runtime OpenXR (Quest par Link) ;
+détail dans [godot/README.md](godot/README.md#casque-vr-openxr).
+
 Applications non signées : SmartScreen (Windows) et Gatekeeper (macOS) bloquent
 le premier lancement. Marche à suivre dans les notes de la release et dans le
 `LISEZMOI.txt` de chaque archive. Commandes et options : [godot/README.md](godot/README.md).

@@ -157,6 +157,8 @@ static func _save_setting(key: String, value: String) -> void:
 ## 3D render scale: the GDGS compositor renders the splats at the internal
 ## size of the viewport, so the scale lowers the per-pixel and sorting work;
 ## the interface stays at full resolution.
+## Bilinear in a headset (two views), FSR 1 on a screen.
 static func apply_render_scale(viewport: Viewport, scale: float) -> void:
 	viewport.scaling_3d_scale = clampf(scale, 0.25, 1.0)
-	viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if scale < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR
+	viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if scale < 1.0 and not viewport.use_xr \
+		else Viewport.SCALING_3D_MODE_BILINEAR

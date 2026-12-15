@@ -182,6 +182,12 @@ func _capture_and_quit() -> void:
 		path = OS.get_environment("PWD").path_join(path)
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	var err := image.save_png(path)
+	if err == OK and get_viewport().use_xr:
+		# Headset: the viewport texture is the first view (left eye); the second
+		# one is written next to it, <name>_droite.png.
+		var right := RenderingServer.texture_2d_layer_get(get_viewport().get_texture().get_rid(), 1)
+		if right != null:
+			right.save_png(path.get_basename() + "_droite.png")
 	if err == OK:
 		print("[shot] %s (%dx%d, image %d)" % [path, image.get_width(), image.get_height(), _frame_count])
 	else:

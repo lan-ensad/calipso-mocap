@@ -4,7 +4,8 @@ Cinq décors gaussian splatting au choix, mannequin MPFB animé par cinq prises
 de mocap (trois CALIPSO : `trial1`, `trial2` et `enchainement` qui les raccorde ;
 un saut Qualisys ; une danse Waack AIST), ombre portée, caméra en orbite autour du
 mannequin au lancement, vol libre au choix, mode rave en musique, trois niveaux de
-qualité dont un automatique par défaut ([Niveaux de qualité](#niveaux-de-qualité)).
+qualité dont un automatique par défaut ([Niveaux de qualité](#niveaux-de-qualité)),
+casque de réalité virtuelle par OpenXR ([Casque VR](#casque-vr-openxr)).
 Planche : [docs/img/godot_5_decors.jpg](../docs/img/godot_5_decors.jpg).
 
 ## Préparer et lancer
@@ -14,6 +15,8 @@ tools/sync_godot_assets.sh          # JSON, GLB, .sog regroupés et réduits par
 godot --path godot                  # Forward+ (backend GDGS Compute)
 godot --path godot -- --bench=8     # mesure des 5 décors en orbite, puis arrêt
 godot --path godot -- --qualite=basse --bench=8   # idem en qualité basse
+godot --path godot --xr-mode on     # casque VR (SteamVR ou autre runtime OpenXR)
+godot --path godot -- --xr-simule   # rendu stéréo dans la fenêtre, sans casque
 ```
 
 Le script de synchronisation est à relancer après toute mise à jour de
@@ -30,7 +33,7 @@ lues en boucle dès le lancement. La danse Waack et le mode rave vont ensemble :
 choisir l'une active l'autre, choisir une autre prise arrête la rave. Commandes :
 Espace lecture/pause · 1 à 5 décors · T prise suivante · C vue auteur · F retour au
 mannequin · O vol ou orbite · R rave party · M son · P ou F11 plein écran (Échap
-pour en sortir). Boutons et menus d'au moins 48 px. Navigation sur le modèle de superspl.at :
+pour en sortir) · V casque VR ou retour à l'écran (Windows, Linux). Boutons et menus d'au moins 48 px. Navigation sur le modèle de superspl.at :
 
 | Geste | Vol | Orbite (par défaut) |
 |---|---|---|
@@ -43,7 +46,7 @@ pour en sortir). Boutons et menus d'au moins 48 px. Navigation sur le modèle de
 
 Options après `--` : `--decor=<id|1-5>`, `--take=trial1|trial2|enchainement|saut|waack`,
 `--time=<s>`, `--cam=author|default|close`, `--nav=vol` (démarrer en vol), `--pause`, `--arret`, `--hide-ui`, `--spin=<°/s>`,
-`--bench=<s>`, `--cpu-decode`, `--qualite=auto|basse|moyenne|haute` (pour ce lancement,
+`--bench=<s>`, `--cpu-decode`, `--xr-simule`, `--qualite=auto|basse|moyenne|haute` (pour ce lancement,
 sans l'enregistrer), `--echelle-3d=<0,25 à 1>` (échelle du rendu 3D, à la place de celle du niveau), `--ombre=ecran|plan|aucune`, `--exposition=<EV>`, `--teinte=<°>`, `--force=<%>`, `--rave`, `--calme`, `--muet`, et celles de l'instrumentation (`--shot=<png>`,
 `--shot-frames=<n>`, `--quit-after=<s>`). Capture et arrêt programmé attendent
 la fin du chargement du décor.
@@ -56,6 +59,7 @@ la fin du chargement du décor.
 | `scripts/decor_config.gd` | lecture de `assets/decors/<id>.align.json` (section `moteurs`), valeurs par défaut, fichier `.sog` de chaque niveau |
 | `scripts/decor_stage.gd` | chargement asynchrone, un seul décor en mémoire, file de demandes, rechargement au changement de qualité |
 | `scripts/quality.gd` | niveaux de qualité, choix au lancement, réglages enregistrés (`user://reglages.cfg`) |
+| `scripts/vr_rig.gd` | casque VR : origine XR, tête, manettes, aide et messages dans le casque |
 | `scripts/sog_loader.gd`, `shaders/sog_decode.glsl` | décodage du `.sog` au lancement (GPU), fallback sur le décodeur GDGS |
 | `scripts/mannequin.gd`, `scripts/pose_fade.gd` | prises de mocap, crossfade de pose, fin de prise |
 | `scripts/screen_shadow.gd`, `shaders/shadow_screen.gdshader` | ombre du mannequin posée sur le décor, d'après le depth buffer GDGS (Forward+) |
@@ -199,6 +203,54 @@ Effet mesuré, Capitole en qualité haute, fenêtre redimensionnée en 1600 × 9
 | Gel à chaque redimensionnement | 2,1 à 2,8 s | aucun |
 | Gel à l'apparition du décor | 2,5 s | 0,7 s |
 
+## Casque VR (OpenXR)
+
+Casques reliés au PC par un runtime OpenXR : HTC Vive et Valve Index par
+SteamVR, Quest par Link ou Air Link, Windows Mixed Reality. Windows et Linux ;
+pas de runtime OpenXR sous macOS.
+
+Lancement : bouton « VR » (ou touche V), qui relance l'application avec
+l'option Godot `--xr-mode on` sur le même décor et la même prise ; OpenXR ne
+démarre qu'avec l'application (extensions Vulkan choisies à la création du
+device). Démarrer SteamVR et brancher le casque avant. Sans runtime ou sans
+casque, l'application reste à l'écran et l'indique. Bouton « Écran » ou touche V
+pour revenir à l'écran.
+
+| Manette | Action |
+|---|---|
+| Pavé (ou stick) gauche | marcher, dans la direction du regard |
+| Bord du pavé droit (ou stick droit) | tourner de 30° |
+| Gâchette droite | lecture / pause |
+| Poignée droite | prise suivante |
+| Poignée gauche | décor suivant |
+| Gâchette gauche | rave |
+| Menu (ou B / Y) | revenir devant le mannequin, aide affichée à nouveau |
+
+Correspondance par l'action map OpenXR par défaut de Godot (`trigger_click`,
+`grip_click`, `primary`, `menu_button`), valable pour les profils Vive, Index,
+Touch et WMR. Aide (30 s) sur la manette gauche, messages (décor, prise,
+lecture) face au visiteur.
+
+- Placement : à chaque décor, tête du visiteur posée au sol à 2,2 m du
+  mannequin, du côté de la caméra auteur, tournée vers lui ; la position dans
+  l'espace de jeu (stage) est compensée. Échelle réelle : décors et mannequin
+  en mètres.
+- Qualité : basse par défaut (deux vues à 90 Hz), sans adaptation automatique ;
+  `--qualite=` reste possible. Échelle 3D en bilinéaire (FSR réservé à l'écran).
+- Rendu stéréo : le compositor GDGS rend chaque œil avec sa projection (décalage
+  de l'œil compris) ; un seul état de rendu pour les deux yeux, donc pas de
+  mémoire vidéo en plus.
+- Effets en screen space coupés (ombre portée sur le décor, éclairage rave des
+  décors) : la profondeur GDGS ne garde que le dernier œil. L'ombre passe par le
+  plan au sol ; projecteurs et faisceaux de la rave restent.
+- Fenêtre : la vue de l'œil gauche, sans interface 2D ; l'accompagnateur pilote
+  au clavier (Espace, 1 à 5, T, R, C ou F pour replacer le visiteur, V).
+
+Mesures en simulation (`--xr-simule`, deux vues de 960 × 1080, RTX 3080
+Laptop, vsync désactivée) : 133 i/s en basse, 58 en moyenne ; 0,70 Go de
+mémoire vidéo en basse, comme en mono. Capture `--shot` : l'œil droit est
+écrit à côté (`<nom>_droite.png`).
+
 ## Fin de prise
 
 Reprise en boucle, avec un crossfade : la fin d'une prise ne rejoint pas son début
@@ -255,9 +307,10 @@ Godot nomme le bundle macOS d'après `config/name` ; le script le renomme
   mesures ci-dessus, pas encore essayée sur une telle machine.
 - Renderer Compatibility : pas de RenderingDevice, décodeur GDGS en GDScript
   (≈ 45 s par décor de 5 M).
-- VR OpenXR : le backend Compute de GDGS ne rend qu'une vue ; 5 M de
-  gaussiennes en stéréo à 90 Hz dépassent la marge mesurée (44 à 74 fps en
-  mono, 33 à 52 sous forte charge) : décors décimés (`splat-transform`) et rendu multiview à prévoir.
+- Casque VR : pas encore essayé avec un vrai casque (simulation stéréo
+  seulement, aucun runtime OpenXR sur la machine de développement). Chaque œil
+  refait projection et tri GDGS : coût double, d'où la qualité basse ; pas
+  d'interface dans le casque hors aide et messages.
 - Ombre : sans le depth buffer GDGS (Mobile, Compatibility, donc APK casque),
   retour au plan au sol, dont l'ombre passe par-dessus meubles et plantes
   ([note](../docs/tests/ombres-decors/README.md)). `screen_shadow.gd` lit des

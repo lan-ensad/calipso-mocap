@@ -18,7 +18,9 @@ extends Node3D
 ## another take leaves the rave.
 ##
 ## Keyboard: Space play/pause · C author view · 1 to 5 decors · T next take ·
-## R rave party · M mute or unmute · P or F11 full screen (Escape to leave it).
+## R rave party · M mute or unmute · P or F11 full screen (Escape to leave it) ·
+## V headset or screen (relaunch). In the headset the window shows no interface:
+## the keyboard drives the scene (C or F: visitor back in front of the mannequin).
 ##
 ## Command-line options (after `--`, read through the instrumentation):
 ##   --decor=<id|1-5>      starting decor (default: first in the menu);
@@ -43,7 +45,10 @@ extends Node3D
 ##   --spin=<deg/s>        automatic orbit (measurements in motion);
 ##   --bench=<s>           go through every decor: loading, settling,
 ##                         fps measurement for <s> s while orbiting, then quit;
-##   --cpu-decode          force the GDGS decoder (fallback path, slow).
+##   --cpu-decode          force the GDGS decoder (fallback path, slow);
+##   --xr-simule           stereo rendering in the window, without a headset (VrRig).
+## Headset (OpenXR: SteamVR with an HTC Vive or Valve Index, Quest through Link…):
+## Godot option `--xr-mode on`, before `--`, or the "VR" button (relaunch).
 
 const DECOR_DIR := "res://assets/decors"
 ## Decor menu, in the order of keys 1 to 5: identifier (name of the
@@ -104,6 +109,11 @@ var _decor_menu: OptionButton
 var _take_menu: OptionButton
 var _quality_menu: OptionButton
 var _quality: StringName = &"basse"
+## Headset mode (null on screen) and the button relaunching with or without it.
+var _vr: VrRig
+var _vr_button: Button
+## Headset requested (--xr-mode on) but OpenXR did not start: told once a decor is shown.
+var _vr_failed := false
 ## Automatic quality (no level chosen in the menu) and its ceiling on this
 ## machine (lowered when a level proves too heavy).
 var _auto_quality := true
@@ -185,7 +195,16 @@ func _ready() -> void:
 		var config := DecorConfig.from_file(DECOR_DIR, entry[0], entry[1])
 		if config != null:
 			_configs.append(config)
+	# Headset: OpenXR started with the application, or stereo simulation.
+	if VrRig.is_openxr_active() or (_instrumentation.has_flag("xr-simule") and VrRig.start_simulation()):
+		_enter_vr()
+	else:
+		_vr_failed = VrRig.was_requested()
 	var quality := Quality.resolve(str(_instrumentation.get_option("qualite", "")))
+	if _vr != null and not _instrumentation.has_flag("qualite"):
+		# Two views at the headset's rate: lowest level, not adapted (the
+		# measurement thresholds are set for one view on a screen).
+		quality = {"level": Quality.ORDER[0], "auto": false, "source": "casque"}
 	if _instrumentation.has_flag("echelle-3d"):
 		_forced_render_scale = clampf(float(_instrumentation.get_option("echelle-3d", 1.0)), 0.25, 1.0)
 	_auto_quality = quality["auto"]
@@ -283,6 +302,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	match key:
 		KEY_SPACE:
 			_mannequin.toggle()
+		KEY_C, KEY_F when _vr != null:
+			_vr.recenter()
 		KEY_C:
 			_camera.go_to_author(VIEW_TRAVEL)
 		KEY_F:
@@ -298,6 +319,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_toggle_sound()
 		KEY_P, KEY_F11:
 			_toggle_fullscreen()
+		KEY_V when _vr_button.visible:
+			_relaunch(_vr == null)
 		KEY_ESCAPE:
 			if not _is_fullscreen():
 				return
@@ -342,9 +365,13 @@ func _on_decor_loading(config: DecorConfig) -> void:
 		_auto_note = ""
 	_screen_shadow.detach()
 	_instrumentation.context = "decor=%s qualite=%s" % [config.id, _quality]
+	if _vr != null:
+		_vr.show_status("Chargement : %s…" % config.title)
 	if config.id == _configured_decor_id:
 		return
 	_configured_decor_id = config.id
+	if _vr != null:
+		_vr.place(_vr_spot(config), config.mannequin_position + Vector3(0.0, 1.0, 0.0))
 
 	_mannequin.position = config.mannequin_position
 	_mannequin.rotation = Vector3(0.0, deg_to_rad(config.mannequin_yaw), 0.0)
@@ -416,6 +443,12 @@ func _on_decor_ready(config: DecorConfig, info: Dictionary) -> void:
 	_instrumentation.context = "decor=%s qualite=%s splats=%d" % [config.id, _quality, int(info.get("count", 0))]
 	_instrumentation.release()
 	_restart_measure()
+	if _vr != null:
+		_vr.show_status("Décor : %s" % config.title)
+	if _vr_failed:
+		_vr_failed = false
+		_show_loading("Casque non détecté : démarrer SteamVR (ou le runtime OpenXR du casque), brancher le casque, puis cliquer sur « VR ».")
+		_hint_until = Time.get_ticks_msec() + int(2.0 * HINT_DURATION * 1000.0)
 
 
 func _on_decor_failed(config: DecorConfig, message: String) -> void:
@@ -462,6 +495,61 @@ func _build_menus() -> void:
 		_quality_menu.set_item_tooltip(i + 1, Quality.detail(level) if available else missing)
 	_quality_menu.item_selected.connect(_on_quality_menu)
 	_menus.add_child(_quality_menu)
+
+
+# --- Headset --------------------------------------------------------------------------
+
+## Switch the scene to the headset: XR viewport, VR rig instead of the orbit
+## camera, controllers wired to the usual actions, screen-space effects off
+## (one depth for two eyes). The window keeps the interface for an operator.
+func _enter_vr() -> void:
+	# Frames paced by the headset, not by the monitor of the window.
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	get_viewport().use_xr = true
+	_camera.current = false
+	_camera.process_mode = Node.PROCESS_MODE_DISABLED
+	_spin_speed = 0.0
+	_screen_shadow.stereo = true
+	_vr = VrRig.new()
+	_vr.name = "VR"
+	add_child(_vr)
+	_vr.camera.current = true
+	_vr.play_pause_requested.connect(_mannequin.toggle)
+	_vr.next_take_requested.connect(func() -> void: _choose_take(_next_take()))
+	_vr.next_decor_requested.connect(
+		func() -> void: _select_decor((_decor_menu.selected + 1) % _configs.size()))
+	_vr.rave_requested.connect(func() -> void:
+		_toggle_rave()
+		_vr.show_status("Rave" if _ambiance.rave else "Fin de la rave"))
+	_mannequin.playing_changed.connect(
+		func(playing: bool) -> void: _vr.show_status("Lecture" if playing else "Pause"))
+	print("[vr] casque : %s (%s)" % [XRServer.primary_interface.get_name(),
+		"OpenXR" if VrRig.is_openxr_active() else "simulation"])
+
+
+## Where the visitor stands for a decor: on the floor, VrRig.VIEW_DISTANCE from
+## the mannequin, on the side of the author camera (framing chosen per decor).
+func _vr_spot(config: DecorConfig) -> Vector3:
+	var subject := config.mannequin_position
+	var side := config.get_author_position_world() - subject
+	side.y = 0.0
+	if side.length() < 0.1:
+		side = Basis(Vector3.UP, deg_to_rad(config.mannequin_yaw)) * Vector3.BACK
+	var spot := subject + side.normalized() * VrRig.VIEW_DISTANCE
+	spot.y = subject.y
+	return spot
+
+
+## Relaunch the application with or without the headset (OpenXR only starts
+## with the application), on the same decor and take.
+func _relaunch(xr: bool) -> void:
+	var args := PackedStringArray()
+	if xr:
+		args.append_array(["--xr-mode", "on"])
+	args.append_array(["--", "--decor=%d" % (_decor_menu.selected + 1), "--take=%s" % _mannequin.get_take()])
+	print("[vr] relance : %s" % " ".join(args))
+	OS.create_instance(args)
+	get_tree().quit()
 
 
 # --- Quality -----------------------------------------------------------------------
@@ -651,6 +739,15 @@ func _build_image_controls() -> void:
 	_navigation_button.pressed.connect(_camera.toggle_mode)
 	bar.add_child(_navigation_button)
 	bar.move_child(_navigation_button, 0)
+	_vr_button = _make_button("Écran" if _vr != null else "VR")
+	_vr_button.tooltip_text = "Revenir à l'écran (relance l'application)" if _vr != null \
+		else "Relancer dans un casque de réalité virtuelle : SteamVR ou autre runtime OpenXR (HTC Vive, Valve Index, Quest par Link…)"
+	_vr_button.pressed.connect(func() -> void: _relaunch(_vr == null))
+	# OpenXR on the PC: Windows and Linux (no runtime on macOS).
+	_vr_button.visible = OS.get_name() in ["Windows", "Linux"]
+	bar.add_child(_vr_button)
+	if _vr != null:
+		_navigation_button.visible = false
 
 	_image_panel = PanelContainer.new()
 	_image_panel.visible = false
@@ -1050,6 +1147,8 @@ func _on_take_changed(take: StringName) -> void:
 	for i in _take_menu.item_count:
 		if _take_menu.get_item_metadata(i) == take:
 			_take_menu.select(i)
+	if _vr != null:
+		_vr.show_status("Mouvement : %s" % TAKE_LABELS.get(take, String(take)))
 	_refresh_credit(_stage.current)
 
 
@@ -1068,7 +1167,7 @@ func _is_over_ui(pos: Vector2) -> bool:
 	if not _ui.visible:
 		return false
 	var controls: Array[Control] = [_transport, _author_button, _credit, _image_button, _rave_button, _sound_button,
-		_fullscreen_button, _navigation_button, _image_panel, _decor_menu, _take_menu, _quality_menu]
+		_fullscreen_button, _navigation_button, _image_panel, _decor_menu, _take_menu, _quality_menu, _vr_button]
 	for c in controls:
 		if c.is_visible_in_tree() and c.get_global_rect().has_point(pos):
 			return true
@@ -1108,7 +1207,8 @@ func _refresh_navigation() -> void:
 		keys = "ZQSD"
 	var moves := "Glisser : tourner · Molette : zoomer · Clic : changer de point · %s : repartir en vol" if orbiting \
 		else "Glisser : regarder · %s : se déplacer · Clic : avancer · Double-clic : tourner autour"
-	_help_label.text = moves % keys + "\nEspace : lecture · 1–5 : décor · T : prise · C : vue auteur · F : mannequin · O : vol / orbite · R : rave · M : son · P : plein écran"
+	_help_label.text = moves % keys + "\nEspace : lecture · 1–5 : décor · T : prise · C : vue auteur · F : mannequin · O : vol / orbite · R : rave · M : son · P : plein écran" \
+		+ (" · V : casque VR" if _vr_button != null and _vr_button.visible else "")
 
 
 func _format_time(t: float) -> String:
