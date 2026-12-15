@@ -5,6 +5,8 @@
 # Requirements: tools/convert_splats.sh. Blender 5.3+ (native SPZ import).
 # Usage: tools/build_splat_libs.sh [name ...]   (all scenes by default)
 set -euo pipefail
+# -h, --help: print the header comment above (without the '#') and exit.
+for a in "$@"; do case "$a" in -h|--help) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; exit 0 ;; esac; done
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BLENDER="${BLENDER:-$HOME/Applications/Blender/stable/blender-5.3.0-stable.02f0899d78e3/blender}"

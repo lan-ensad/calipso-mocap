@@ -3,7 +3,10 @@
 # natively by Blender 5.3 (wm.spz_import). Idempotent: a scene already
 # converted and newer than its source is skipped.
 # Required tool: splat-transform (npm @playcanvas/splat-transform, tested with v3.13.1).
+# Usage: tools/convert_splats.sh   (no argument: every scene in data/splats)
 set -euo pipefail
+# -h, --help: print the header comment above (without the '#') and exit.
+for a in "$@"; do case "$a" in -h|--help) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; exit 0 ;; esac; done
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 command -v splat-transform >/dev/null || { echo "splat-transform introuvable (npm i -g @playcanvas/splat-transform)" >&2; exit 1; }

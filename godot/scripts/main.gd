@@ -1,7 +1,7 @@
 extends Node3D
 
 ## Integration scene: five gaussian splatting decors to choose from, MPFB
-## mannequin animated by two CALIPSO mocap takes, cast shadow, orbit camera,
+## mannequin animated by three CALIPSO mocap takes, cast shadow, orbit camera,
 ## mouse, touch and keyboard interface.
 ##
 ## Data read at runtime (no alignment constant in the code):
@@ -20,9 +20,11 @@ extends Node3D
 ##
 ## Command-line options (after `--`, read through the instrumentation):
 ##   --decor=<id|1-5>      starting decor (default: first in the menu);
-##   --take=<name>         starting take (trial1, trial2, saut, waack; waack = rave);
+##   --take=<name>         starting take (trial1, trial2, enchainement, saut, waack;
+##                         waack = rave);
 ##   --time=<s>            starting time in the take (paused);
 ##   --cam=author|default|close  camera pose;
+##   --nav=vol             start in free flight (default: orbit around the mannequin);
 ##   --pause               start paused on the first frame (played by default);
 ##   --arret               stop on the last frame instead of looping;
 ##   --hide-ui             hide the interface (screenshots);
@@ -52,10 +54,11 @@ const DECOR_MENU := [
 const VIEW_TRAVEL := 1.0
 ## Take labels (animation name -> "Mouvement" menu, numbered as on the web).
 const TAKE_LABELS := {
-	&"trial1": "Danse debout",
-	&"trial2": "Travail au sol",
-	&"saut": "Saut vertical",
-	&"waack": "Waack (rave)",
+	&"trial1": "calipso_trial1",
+	&"trial2": "calipso_trial2",
+	&"enchainement": "calipso_enchainement",
+	&"saut": "qualisys_saut",
+	&"waack": "aist_waack",
 }
 ## Rave button colors, from left to right (same as on the web).
 const RAINBOW: Array[Color] = [Color("#ff5e5e"), Color("#ffa64d"), Color("#ffe14d"), Color("#5ee07a"),
@@ -189,6 +192,8 @@ func _ready() -> void:
 	if _instrumentation.has_flag("hide-ui"):
 		_ui.visible = false
 	_spin_speed = deg_to_rad(float(_instrumentation.get_option("spin", 0.0)))
+	if str(_instrumentation.get_option("nav", "orbite")) == "vol":
+		_camera.set_orbiting(false)
 	_bench_duration = float(_instrumentation.get_option("bench", 0.0))
 
 	if _configs.is_empty():

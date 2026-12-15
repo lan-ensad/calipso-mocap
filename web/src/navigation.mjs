@@ -1,7 +1,7 @@
 // Navigation in the decor, modeled on the superspl.at viewer
 // (https://github.com/playcanvas/supersplat-viewer, MIT license: same gestures, rewritten here).
 //
-// Fly (default)                             Orbit (button, O key or double-click)
+// Fly (button, O key, ZQSD or arrows)       Orbit (default; button, O key or double-click)
 //   drag             look around in place     drag            rotate around the point
 //   ZQSD, arrows     move                     click           pick the point
 //   A / E            down / up                wheel           move closer, move away
@@ -77,7 +77,7 @@ export class Navigation {
         this.canvas = canvas;
         this.onModeChange = onModeChange;
         this.onGesture = onGesture;
-        this.mode = 'vol';
+        this.mode = 'orbite';
         this._actif = true;
         this.sol = 0;
         this.centre = new pc.Vec3();

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # GLB export of a take from its workfile, after retouching in Blender.
 #
-# Usage: tools/export_animation.sh [trial1|trial2|saut|waack]   (trial1 by default)
+# Usage: tools/export_animation.sh [trial1|trial2|enchainement|saut|waack]   (trial1 by default)
 #
 # Reads blender/animation/<take>.blend (without saving it): full stack mocap +
 # nettoyage_auto + retouches, weights of the linked master mannequin. Produces
@@ -10,13 +10,15 @@
 # Save the file in Blender before running. Then, for the engines:
 # tools/sync_godot_assets.sh and tools/sync_web_assets.sh.
 set -euo pipefail
+# -h, --help: print the header comment above (without the '#') and exit.
+for a in "$@"; do case "$a" in -h|--help) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; exit 0 ;; esac; done
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BLENDER="${BLENDER:-$HOME/Applications/Blender/stable/blender-5.3.0-stable.02f0899d78e3/blender}"
 TRIAL="${1:-trial1}"
 case "$TRIAL" in
-  trial1|trial2|saut|waack) ;;
-  *) echo "Prise inconnue : $TRIAL (prises : trial1, trial2, saut, waack)" >&2; exit 1 ;;
+  trial1|trial2|enchainement|saut|waack) ;;
+  *) echo "Prise inconnue : $TRIAL (prises : trial1, trial2, enchainement, saut, waack)" >&2; exit 1 ;;
 esac
 BLEND="$ROOT/blender/animation/$TRIAL.blend"
 [[ -f "$BLEND" ]] || { echo "Fichier de travail absent : $BLEND (lancer tools/retarget.sh $TRIAL)" >&2; exit 1; }

@@ -19,6 +19,8 @@
 # original names (…c01…ch06, …c02…ch06), that number is 6 everywhere and the pairing
 # with the cameras depends on the arbitrary file system order.
 set -euo pipefail
+# -h, --help: print the header comment above (without the '#') and exit.
+for a in "$@"; do case "$a" in -h|--help) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; exit 0 ;; esac; done
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SEQ="gWA_sFM_cAll_d25_mWA5_ch06"

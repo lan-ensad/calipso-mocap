@@ -163,6 +163,36 @@ t = bpy.data.texts["outils_retouche.py"]; t.from_string(open(bpy.path.abspath("/
 Le panneau est remplacé aussitôt. La nouvelle copie est conservée au prochain
 enregistrement.
 
+#### Main posée au sol : `retarget/retouche_bras.py`
+
+Quand une main est posée au sol, la mocap peut faire tourner le bras sur
+lui-même. L'épaule passe près d'une singularité des angles d'OpenSim, ou le
+coude est presque tendu : la rotation du bras et la pronation ne sont alors plus
+définies. Le coude pivote autour de l'axe épaule-poignet et la main tourne sur
+place. Le script corrige une plage d'appui donnée, en ligne de commande, fichier
+fermé dans Blender :
+
+```bash
+blender -b blender/animation/enchainement.blend --python retarget/retouche_bras.py -- \
+    --cote d --debut 350 --fin 385 --fondu 6      # --essai : rapport sans enregistrer
+tools/export_animation.sh enchainement
+```
+
+Sur la plage, la fonction `lock_hand` de `outils_retouche.py` :
+- immobilise la main à sa position médiane, paume au sol, doigts tournés à
+  l'opposé du bassin (`--cap` pour imposer une direction) ;
+- abaisse le poignet jusqu'au sol. Si l'épaule est trop haute pour le bras, la
+  main s'incline doigts vers le bas ;
+- fait tourner le coude autour de l'axe épaule-poignet à vitesse constante,
+  entre ses valeurs aux bords de la plage ;
+- reporte la moitié de la torsion de la main sur l'avant-bras, comme le solveur.
+
+Les corrections vont dans le layer de retouches, avec un fondu aux bords. Les
+images hors de la plage ne changent pas. Sur `enchainement`, main droite de 350
+à 385 (images 110 à 145 de `trial2`), la vitesse maximale du bras passe de 42,5
+à 10° par image. Le pivot du coude ne fait plus de tour complet, et aucune
+partie du corps ne passe sous le sol.
+
 ### 4. Weight painting
 
 ![Action « amplitudes » de mannequin.blend](img/mannequin_amplitudes.jpg)

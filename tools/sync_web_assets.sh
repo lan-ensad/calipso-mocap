@@ -48,7 +48,7 @@ for arg in "$@"; do
   case "$arg" in
     --no-lod) build_lod=0 ;;
     --force) force=1 ;;
-    -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
+    -h|--help) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; exit 0 ;;
     *) only+=("$arg") ;;
   esac
 done

@@ -26,11 +26,11 @@ flowchart LR
 |---|---|---|---|---|---|
 | 1 | Récupération des données | curl | liens fournis avec l'exercice → `data/` | `tools/fetch_data.sh` | fait |
 | 2 | Session de capture | bash | vidéos + calibration → `mocap/calipso/` (format batch Pose2Sim) | `tools/prepare_mocap.sh` | fait |
-| 3 | Mocap | Pose2Sim (RTMPose, OpenSim) | vidéos → `.trc` (points 3D), `.mot` (angles), `.osim`, `.bvh` | `tools/run_pose2sim.sh` | `trial1` et `trial2` faits ; autres sources : [saut Qualisys](../mocap/qualisys_cmj/README.md), [danse AIST](../mocap/aist_waack/README.md) |
+| 3 | Mocap | Pose2Sim (RTMPose, OpenSim) | vidéos → `.trc` (points 3D), `.mot` (angles), `.osim`, `.bvh` | `tools/run_pose2sim.sh` | `trial1`, `trial2` et `enchainement` (les deux raccordées, 490 images) faits ; autres sources : [saut Qualisys](../mocap/qualisys_cmj/README.md), [danse AIST](../mocap/aist_waack/README.md) |
 | 4 | Mannequin | MPFB (MakeHuman pour Blender) | humain par défaut (1,66 m), squelette `game_engine` (53 os), combinaison intégrale MC-SkinSuit, peau et yeux MakeHuman (CC0), textures de 1024 px → `blender/mannequin.blend` (skin weights repeignables) | `retarget/build_mannequin.py --tenue …`, `tools/fetch_data.sh mpfb` | fait ([amplitudes](img/mannequin_amplitudes.jpg), [habillage](tests/habillage/README.md)) |
-| 5 | Retargeting | Blender 5.3, headless | `.bvh` → fichier de travail `blender/animation/<prise>.blend` (layers mocap, nettoyage auto, retouches) → `assets/mannequins/*.glb` | `tools/retarget.sh`, `tools/export_animation.sh` | `trial1` et `trial2` faits, appuis lus dans les keypoints triangulés ([planche 1](img/retarget_trial1_planche.png), [planche 2](img/retarget_trial2_planche.png), [affinage](tests/affinage-prises/README.md), [retouche](retouche-animation.md)) |
+| 5 | Retargeting | Blender 5.3, headless | `.bvh` → fichier de travail `blender/animation/<prise>.blend` (layers mocap, nettoyage auto, retouches) → `assets/mannequins/*.glb` | `tools/retarget.sh`, `tools/export_animation.sh` | `trial1`, `trial2` et `enchainement` faits, appuis lus dans les keypoints triangulés ([planche 1](img/retarget_trial1_planche.png), [planche 2](img/retarget_trial2_planche.png), [affinage](tests/affinage-prises/README.md), [retouche](retouche-animation.md)) |
 | 6 | Décors | splat-transform, Blender | SOG → SPZ ; sol, origine, caméra auteur → `assets/splats/*.align.json` | `tools/convert_splats.sh`, `tools/build_splat_libs.sh` | fait (5 décors) |
-| 7 | Application de bureau | Godot 4.8 + addon GDGS | décor + GLB + interface → `godot/` | `godot/scenes/main.tscn`, `tools/sync_godot_assets.sh` | fait : 5 décors × 2 prises, export Linux 363 Mo ([planche](img/godot_5_decors.jpg)) |
+| 7 | Application de bureau | Godot 4.8 + addon GDGS | décor + GLB + interface → `godot/` | `godot/scenes/main.tscn`, `tools/sync_godot_assets.sh` | fait : 5 décors × 5 prises, export Linux 381 Mo (archive 326 Mo) ([planche](img/godot_5_decors.jpg)) |
 | 8 | Expérience web | PlayCanvas 2.24.4 (moteur seul, sans bundler) | décor SOG + GLB → `web/` | `web/src/main.js`, `tools/sync_web_assets.sh` | fait : 5 décors (LOD streaming) × 2 prises, 576 Mo, workflow Pages prêt ([planche](img/web_5_decors.jpg), [sonde](tests/sonde-web-playcanvas/README.md)) |
 | 9 | VR | WebXR (web) ; OpenXR / APK Quest-Pico (Godot) | – | – | à faire |
 
@@ -81,7 +81,8 @@ flowchart LR
 - **Godot pour le bureau et la VR**, moteur web séparé : la sonde Godot web
   tourne à 60 i/s sur ordinateur, mais le sorting des splats en GDScript (≈ 1 s sur
   smartphone) et la mémoire (≈ 1 Go) l'écartent pour le mobile.
-- **Navigation en vol**, sur le modèle de superspl.at : regarder autour de soi, se
+- **Navigation sur le modèle de superspl.at** : orbite autour du mannequin au
+  lancement ; vol libre (bouton ou touche O) pour regarder autour de soi, se
   déplacer au clavier (position physique des touches, donc ZQSD ou WASD), cliquer
   pour avancer, double-cliquer pour tourner autour d'un point. Le point visé est lu
   dans la profondeur des gaussiennes. Mêmes gestes dans les deux applications.

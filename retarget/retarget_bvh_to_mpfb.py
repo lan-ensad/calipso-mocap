@@ -1020,6 +1020,12 @@ def pin_offsets(sole_min, stance, sigma=1.0, margin=0):
 # body or the hand approaches the ground, instead of jumping when it reaches it.
 SUPPORT_HIPS = (0.18, 0.09)
 SUPPORT_SHOULDERS = (0.20, 0.12)
+# Sitting on the buttocks, knees bent (sit-up, seated with the feet planted): hips at 15 to 21 cm,
+# above SUPPORT_HIPS, but 30 to 60 cm behind the heels (along the feet): the feet cannot carry
+# the body, only the buttocks can. Squatting: hips as low (14 to 26 cm), but 6 to 17 cm behind
+# the heels (CALIPSO takes, checked on the videos). Weight: low hips x hips behind the heels.
+SUPPORT_SIT_HIPS = (0.28, 0.22)
+SUPPORT_SIT_BEHIND = (0.18, 0.28)
 SUPPORT_WRIST = (0.16, 0.07)
 # Planted foot: lowest point of the foot (heel, big toe, small toe) around 1.5 to 3.5 cm
 # standing, beyond 6 cm with the foot raised; and motionless foot (mean horizontal speed of the heel and
@@ -1073,6 +1079,14 @@ def real_supports(path, n_frames, fps):
     hips = 0.5 * (height("LHip") + height("RHip"))
     shoulders = 0.5 * (height("LShoulder") + height("RShoulder"))
     torso = np.maximum(ramp_below(hips, *SUPPORT_HIPS), ramp_below(shoulders, *SUPPORT_SHOULDERS))
+    # Sitting: distance of the hips behind the heels, along the heel -> big toe direction (X-Z plane).
+    mid = lambda a, b, k: 0.5 * (coord(a, k) + coord(b, k))
+    fwd = np.stack([mid("LBigToe", "RBigToe", k) - mid("LHeel", "RHeel", k) for k in (0, 2)], axis=1)
+    fwd /= np.maximum(np.linalg.norm(fwd, axis=1, keepdims=True), 1e-6)
+    rel = np.stack([mid("LHip", "RHip", k) - mid("LHeel", "RHeel", k) for k in (0, 2)], axis=1)
+    behind = -np.sum(rel * fwd, axis=1)
+    sit = ramp_below(hips, *SUPPORT_SIT_HIPS) * (1.0 - ramp_below(behind, SUPPORT_SIT_BEHIND[1], SUPPORT_SIT_BEHIND[0]))
+    torso = np.maximum(torso, sit)
     hands = {s: np.clip(OR.smooth(ramp_below(height(f"{S}Wrist"), *SUPPORT_WRIST), sigma), 0.0, 1.0)
              for s, S in (("l", "L"), ("r", "R"))}
     feet = {}

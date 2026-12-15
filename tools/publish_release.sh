@@ -13,6 +13,8 @@
 # (gh release edit v<version> --draft=false, or on GitHub).
 # Requirements: gh authenticated (gh auth login), GitHub remote "origin".
 set -euo pipefail
+# -h, --help: print the header comment above (without the '#') and exit.
+for a in "$@"; do case "$a" in -h|--help) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; exit 0 ;; esac; done
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 RELEASE="$ROOT/godot/build/release"

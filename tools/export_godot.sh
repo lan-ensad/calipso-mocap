@@ -19,6 +19,8 @@
 # when present in godot/assets/musique/ (rights: docs/sources.md).
 # Variable: GODOT (Godot 4.8 executable, default: godot).
 set -euo pipefail
+# -h, --help: print the header comment above (without the '#') and exit.
+for a in "$@"; do case "$a" in -h|--help) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; exit 0 ;; esac; done
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 GODOT_DIR="$ROOT/godot"
@@ -92,6 +94,7 @@ write_readme() {
         echo "  ./$NAME.app/Contents/MacOS/* -- --decor=2" ;;
     esac
     echo
+    echo "Caméra en orbite autour du mannequin au lancement (O : vol libre ou orbite)."
     echo "Touches : Espace lecture/pause · 1 à 5 décors · T prise suivante · R rave ·"
     echo "M son · P ou F11 plein écran. Options de lancement (après « -- ») et gestes :"
     echo "godot/README.md du dépôt."

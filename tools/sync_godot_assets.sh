@@ -21,6 +21,8 @@
 #          --force-import run the Godot import in every case.
 # Variable: GODOT (Godot 4.8 executable, default: godot).
 set -euo pipefail
+# -h, --help: print the header comment above (without the '#') and exit.
+for a in "$@"; do case "$a" in -h|--help) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; exit 0 ;; esac; done
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 GODOT_DIR="$ROOT/godot"

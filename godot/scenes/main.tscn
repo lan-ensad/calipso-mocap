@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://scripts/mannequin.gd" id="5_mannequin"]
 [ext_resource type="PackedScene" path="res://assets/mannequins/mpfb_trial1.glb" id="6_trial1"]
 [ext_resource type="PackedScene" path="res://assets/mannequins/mpfb_trial2.glb" id="6_trial2"]
+[ext_resource type="PackedScene" path="res://assets/mannequins/mpfb_enchainement.glb" id="6_enchainement"]
 [ext_resource type="PackedScene" path="res://assets/mannequins/mpfb_saut.glb" id="6_saut"]
 [ext_resource type="PackedScene" path="res://assets/mannequins/mpfb_waack.glb" id="6_waack"]
 [ext_resource type="Script" path="res://scripts/orbit_camera.gd" id="7_camera"]
@@ -62,7 +63,7 @@ script = ExtResource("3_stage")
 
 [node name="Mannequin" type="Node3D" parent="."]
 script = ExtResource("5_mannequin")
-extra_take_scenes = Array[PackedScene]([ExtResource("6_trial2"), ExtResource("6_saut"), ExtResource("6_waack")])
+extra_take_scenes = Array[PackedScene]([ExtResource("6_trial2"), ExtResource("6_enchainement"), ExtResource("6_saut"), ExtResource("6_waack")])
 initial_take = &"trial1"
 
 [node name="Model" parent="Mannequin" instance=ExtResource("6_trial1")]

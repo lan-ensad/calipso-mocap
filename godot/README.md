@@ -1,8 +1,9 @@
 # Application bureau (Godot 4.8 + GDGS)
 
-Cinq décors gaussian splatting au choix, mannequin MPFB animé par quatre prises
-de mocap (deux CALIPSO, un saut Qualisys, une danse Waack AIST), ombre portée,
-navigation en vol, mode rave en musique. Planche :
+Cinq décors gaussian splatting au choix, mannequin MPFB animé par cinq prises
+de mocap (trois CALIPSO : `trial1`, `trial2` et `enchainement` qui les raccorde ;
+un saut Qualisys ; une danse Waack AIST), ombre portée, caméra en orbite autour du
+mannequin au lancement, vol libre au choix, mode rave en musique. Planche :
 [docs/img/godot_5_decors.jpg](../docs/img/godot_5_decors.jpg).
 
 ## Préparer et lancer
@@ -28,7 +29,7 @@ Espace lecture/pause · 1 à 5 décors · T prise suivante · C vue auteur · F 
 mannequin · O vol ou orbite · R rave party · M son · P ou F11 plein écran (Échap
 pour en sortir). Boutons et menus d'au moins 48 px. Navigation sur le modèle de superspl.at :
 
-| Geste | Vol (par défaut) | Orbite |
+| Geste | Vol | Orbite (par défaut) |
 |---|---|---|
 | Glisser (un doigt) | regarder autour de soi | tourner autour du point |
 | ZQSD ou flèches, A / E | se déplacer, descendre / monter ; Maj : plus vite | revenir au vol |
@@ -37,8 +38,8 @@ pour en sortir). Boutons et menus d'au moins 48 px. Navigation sur le modèle de
 | Double-clic | tourner autour du point | |
 | Clic droit (deux doigts) | se décaler | se décaler |
 
-Options après `--` : `--decor=<id|1-5>`, `--take=trial1|trial2|saut|waack`, `--time=<s>`,
-`--cam=author|default|close`, `--pause`, `--arret`, `--hide-ui`, `--spin=<°/s>`,
+Options après `--` : `--decor=<id|1-5>`, `--take=trial1|trial2|enchainement|saut|waack`,
+`--time=<s>`, `--cam=author|default|close`, `--nav=vol` (démarrer en vol), `--pause`, `--arret`, `--hide-ui`, `--spin=<°/s>`,
 `--bench=<s>`, `--cpu-decode`, `--ombre=ecran|plan|aucune`, `--exposition=<EV>`, `--teinte=<°>`, `--force=<%>`, `--rave`, `--calme`, `--muet`, et celles de l'instrumentation (`--shot=<png>`,
 `--shot-frames=<n>`, `--quit-after=<s>`). Capture et arrêt programmé attendent
 la fin du chargement du décor.

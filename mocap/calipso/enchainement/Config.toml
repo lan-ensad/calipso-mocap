@@ -1,0 +1,2 @@
+# Prises 1 et 2 mises bout à bout : paramètres hérités de ../Config.toml, surcharger ici au besoin.
+[project]

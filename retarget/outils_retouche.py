@@ -736,6 +736,234 @@ def ranges_text(ranges, limit=4):
 
 
 # ---------------------------------------------------------------------------
+# Planted hand: locked hand, smoothed elbow swivel
+# ---------------------------------------------------------------------------
+
+ARM = {s: (f"clavicle_{s}", f"upperarm_{s}", f"lowerarm_{s}", f"hand_{s}") for s in SIDES}
+HAND_FLOOR_M = 0.015     # lowest hand joint above the ground (solver: --hand-floor)
+FOREARM_TWIST = 0.5      # share of the hand twist carried by the forearm (solver: --forearm-twist)
+
+
+def _frame(y, h):
+    """Right-handed orthonormal frame: columns (y, h, y x h), as in the solver."""
+    return Matrix((y, h, y.cross(h))).transposed()
+
+
+def _ortho(v, axis):
+    w = v - axis * v.dot(axis)
+    return w.normalized()
+
+
+def _twist_angle(q, axis):
+    """Twist angle (radians) of the quaternion q around axis (unit vector)."""
+    if q.w < 0.0:
+        q = -q
+    return 2.0 * math.atan2(Vector((q.x, q.y, q.z)).dot(axis), q.w)
+
+
+def _swivel(C, S, E, W, ref):
+    """Angle (degrees) of the elbow around the shoulder-wrist axis, in the clavicle frame C."""
+    ax = (C.transposed() @ (W - S)).normalized()
+    r = _ortho(ref, ax)
+    v = _ortho(C.transposed() @ (E - S), ax)
+    return math.degrees(math.atan2(r.cross(v).dot(ax), r.dot(v)))
+
+
+def lock_hand(rig, action, side, f0, f1, blend=None, hand_floor=HAND_FLOOR_M, reach_max=0.995,
+              heading=None, fps=None):
+    """Planted hand: hand locked on the ground over [f0, f1], elbow swivel smoothed.
+
+    Against the OpenSim IK flips on a hand on the ground: near the Euler singularity of
+    the shoulder, or with a straight elbow, the rotation of the arm and the pronation are
+    undefined, so the elbow swings around the shoulder-wrist axis and the hand spins.
+    Over [f0 - blend - 1, f1 + blend + 1], as changes of the current pose (none at the edges):
+
+    - hand: held at its median horizontal position over [f0, f1], palm toward the ground,
+      fingers pointing away from the pelvis (or toward heading, degrees, armature space),
+      wrist lowered until the lowest hand joint is at hand_floor. Out of reach (shoulder
+      too high for the arm): wrist at reach_max of the arm length, hand pitched fingers
+      down until the fingertips touch the ground;
+    - elbow: swivel (rotation around the shoulder-wrist axis, clavicle frame) turning at a
+      constant rate over [f0, f1], between its values at the edges of the range; the
+      whole arm turns around that axis, then reaches the wrist target by minimal rotations;
+    - forearm: share FOREARM_TWIST of the change of hand twist, as in the solver.
+
+    Blend of `blend` frames at the edges. Written into the action layer as a correction:
+    layer = below^-1 x wanted (upperarm, lowerarm, hand quaternions).
+    """
+    sc = bpy.context.scene
+    fps = fps or sc.render.fps / sc.render.fps_base
+    blend = rescale_frames(3, fps) if blend is None else blend
+    clav, upper, lower, hand = ARM[side]
+    names = (upper, lower, hand)
+    ensure_quaternion(rig, names)
+    bones = rig.data.bones
+    B_hand = bones[hand].matrix_local.to_3x3().normalized()
+    # Distal (wrist -> middle finger) and radial (pinky -> index) axes of the hand at rest.
+    d_t = (bones[f"middle_01_{side}"].head_local - bones[hand].head_local).normalized()
+    a_t = _ortho(bones[f"index_01_{side}"].head_local - bones[f"pinky_01_{side}"].head_local, d_t)
+
+    # One more frame on each side: ramp_weights reaches 0 at blend + 1 frames from [f0, f1].
+    lo, hi = max(sc.frame_start, f0 - blend - 1), min(sc.frame_end, f1 + blend + 1)
+    win = list(range(lo, hi + 1))
+    P, P_low = {}, {}
+    for f in win:
+        goto(f)
+        P[f] = pose_mats(rig)
+        with Layers(rig, mute=action):
+            goto(f)
+            P_low[f] = pose_mats(rig)
+    goto(lo)
+
+    # Hand joints and fingertips in the frame of the hand bone (current finger flexion).
+    inv = P[lo][hand].inverted()
+    pts = [Vector((0.0, 0.0, 0.0))]
+    for b in bones[hand].children_recursive:
+        m = P[lo][b.name]
+        pts += [(inv @ m.translation), (inv @ (m @ Vector((0.0, b.length, 0.0))))]
+
+    def lowest(R):
+        return min((R @ p).z for p in pts)
+
+    # Lock: median wrist position, heading away from the pelvis, palm down.
+    core = [f for f in win if f0 <= f <= f1]
+    lock = Vector(np.median([list(P[f][hand].translation) for f in core], axis=0))
+    if heading is None:
+        pel = Vector(np.mean([list(P[f]["pelvis"].translation) for f in core], axis=0))
+        d = Vector((lock.x - pel.x, lock.y - pel.y, 0.0)).normalized()
+    else:
+        d = Vector((math.cos(math.radians(heading)), math.sin(math.radians(heading)), 0.0))
+    up = Vector((0.0, 0.0, 1.0))
+    a = up.cross(d) if side == "r" else d.cross(up)
+    H_flat = _frame(d, a) @ _frame(d_t, a_t).transposed() @ B_hand
+    pitch_axis = d.cross(-up).normalized()
+    z_flat = hand_floor - lowest(H_flat)
+
+    # Swivel of the current pose, unwrapped; constant rate over the range (shortest turn).
+    C0 = P[lo][clav].to_3x3().normalized()
+    ref = (C0.transposed() @ (P[lo][hand].translation - P[lo][upper].translation)).normalized().orthogonal()
+    phi, prev = {}, None
+    for f in win:
+        Pf = P[f]
+        v = _swivel(Pf[clav].to_3x3().normalized(), Pf[upper].translation, Pf[lower].translation,
+                    Pf[hand].translation, ref)
+        if prev is not None:
+            v += 360.0 * round((prev - v) / 360.0)
+        phi[f] = prev = v
+    n_seg = hi - lo
+    p0, p1 = phi[lo], phi[hi] - 360.0 * round((phi[hi] - phi[lo]) / 360.0)
+    weights = ramp_weights(win, f0, f1, blend)
+
+    report = {"side": side, "frames": [f0, f1], "range": [lo, hi], "lock_m": [round(x, 3) for x in lock],
+              "heading_deg": round(math.degrees(math.atan2(d.y, d.x)), 1), "pitched_frames": 0,
+              "max_pitch_deg": 0.0, "hovering_frames": 0, "ik_clamped_frames": 0,
+              "max_swivel_change_deg": 0.0, "max_change_deg": 0.0, "max_wrist_error_m": 0.0}
+    geo, prev_tau = [], None
+    for i, f in enumerate(win):
+        Pf, w = P[f], float(weights[i])
+        S, E, W = Pf[upper].translation, Pf[lower].translation, Pf[hand].translation
+        Ho = Pf[hand].to_3x3().normalized()
+        # Hand target: flat on the ground, or pitched when the ground is out of reach.
+        T, H_t = Vector((lock.x, lock.y, z_flat)), H_flat
+        r = reach_max * ((E - S).length + (W - E).length)
+        if (T - S).length > r:
+            dxy = math.hypot(T.x - S.x, T.y - S.y)
+            T = (Vector((T.x, T.y, S.z - math.sqrt(r * r - dxy * dxy))) if dxy < r
+                 else S + (T - S).normalized() * r)
+            if T.z + lowest(H_flat) > hand_floor:
+                t_above, t_below = 0.0, math.radians(80.0)  # pitch: hand above / touching the ground
+                for _ in range(30):
+                    mid = 0.5 * (t_above + t_below)
+                    if T.z + lowest(Matrix.Rotation(mid, 3, pitch_axis) @ H_flat) > hand_floor:
+                        t_above = mid
+                    else:
+                        t_below = mid
+                H_t = Matrix.Rotation(t_below, 3, pitch_axis) @ H_flat
+                if w > 0.5:
+                    report["pitched_frames"] += 1
+                    report["max_pitch_deg"] = max(report["max_pitch_deg"], round(math.degrees(t_below), 1))
+                    if T.z + lowest(H_t) > hand_floor + 0.005:
+                        report["hovering_frames"] += 1
+        Tw = W.lerp(T, w)
+        Hw = Ho.to_quaternion().slerp(H_t.to_quaternion(), w).to_matrix()
+        # Blends: wrist raised if a hand joint goes below hand_floor (hand turning near the ground).
+        if w < 1.0:
+            Tw.z = max(Tw.z, min(W.z, hand_floor - lowest(Hw)))
+        # Elbow: whole arm turned around the shoulder-wrist axis by the swivel change.
+        lin = p0 + (p1 - p0) * ((f - lo) / n_seg if n_seg else 0.0)
+        dphi = (w * (lin - phi[f]) + 180.0) % 360.0 - 180.0
+        report["max_swivel_change_deg"] = max(report["max_swivel_change_deg"], round(abs(dphi), 1))
+        R_sw = Matrix.Rotation(math.radians(dphi), 3, (W - S).normalized())
+        # Arm carried from the shoulder-wrist axis to the shoulder-target axis by a minimal
+        # rotation (elbow plane transported, not projected: stable with a straight arm).
+        R_ax = (W - S).rotation_difference(Tw - S).to_matrix() @ R_sw
+        E1 = S + R_ax @ (E - S)
+        # Wrist toward its target: elbow flexion only (2-bone IK in the carried plane).
+        l1, l2 = (E - S).length, (W - E).length
+        u = (Tw - S).normalized()
+        bend = (E1 - S) - u * (E1 - S).dot(u)
+        bend = bend.normalized() if bend.length > 1e-6 else (E1 - S).normalized()
+        E2, end, clamped = two_bone_ik(S, Tw, l1, l2, bend)
+        report["ik_clamped_frames"] += int(clamped)
+        q1 = (E1 - S).rotation_difference(E2 - S).to_matrix() @ R_ax
+        q2 = (q1 @ (W - E)).rotation_difference(end - E2).to_matrix() @ q1
+        U = q1 @ Pf[upper].to_3x3().normalized()
+        L = q2 @ Pf[lower].to_3x3().normalized()
+        # Change of hand twist around the forearm, against the hand carried rigidly (unwrapped).
+        y2 = (end - E2).normalized()
+        tau = _twist_angle((Hw @ (q2 @ Ho).transposed()).to_quaternion(), y2)
+        if prev_tau is not None:
+            tau += 2.0 * math.pi * round((prev_tau - tau) / (2.0 * math.pi))
+        prev_tau = tau
+        geo.append((f, S, U, L, E2, end, Hw, y2, tau))
+
+    # Edges: no change (tau = 0 modulo 2 pi). A full turn of the hand accumulated by the source
+    # over the range is unwound by the forearm over the range.
+    tau_hi = geo[-1][8]
+    report["forearm_unwound_deg"] = round(math.degrees(tau_hi * FOREARM_TWIST), 1)
+    quats = {n: [] for n in names}
+    targets = {}
+    for i, (f, S, U, L, E2, end, Hw, y2, tau) in enumerate(geo):
+        t = i / (len(geo) - 1) if len(geo) > 1 else 0.0
+        L = Matrix.Rotation((tau - tau_hi * t) * FOREARM_TWIST, 3, y2) @ L
+        Pn = dict(P[f])
+        Pn[upper], Pn[lower], Pn[hand] = U.to_4x4(), L.to_4x4(), Hw.to_4x4()
+        Pn[upper].translation, Pn[lower].translation, Pn[hand].translation = S, E2, end
+        targets[f] = end
+        want = basis_from_pose(rig, Pn, names)
+        below = basis_from_pose(rig, P_low[f], names)
+        for n in names:
+            q = below[n].to_quaternion().inverted() @ want[n].to_quaternion()
+            q.normalize()
+            if quats[n] and q.dot(quats[n][-1]) < 0.0:
+                q = -q
+            quats[n].append(q)
+    for n, qs in quats.items():
+        path = f'pose.bones["{n}"].rotation_quaternion'
+        arr = np.array([[q.w, q.x, q.y, q.z] for q in qs])
+        old = np.array([[curve_value(rig, action, path, k, f, 1.0 if k == 0 else 0.0) for k in range(4)]
+                        for f in win])
+        report["max_change_deg"] = max(report["max_change_deg"],
+                                       round(max(quat_angle_deg(x, y) for x, y in zip(arr, old)), 1))
+        before = [curve_value(rig, action, path, k, lo - 1, 1.0 if k == 0 else 0.0) for k in range(4)]
+        if np.dot(arr[0], before) < 0.0:
+            arr = -arr
+        for k in range(4):
+            write_keys(rig, action, path, k, n, win, arr[:, k])
+    prune_neutral(rig, action, names)
+    # Check: evaluated stack against the wrist targets; layer at the edges of the range.
+    for f, end in targets.items():
+        goto(f)
+        report["max_wrist_error_m"] = max(report["max_wrist_error_m"],
+                                          round((rig.pose.bones[hand].head - end).length, 4))
+    report["edge_layer_deg"] = round(max(
+        quat_angle_deg([curve_value(rig, action, f'pose.bones["{n}"].rotation_quaternion', k, f,
+                                    1.0 if k == 0 else 0.0) for k in range(4)], (1.0, 0.0, 0.0, 0.0))
+        for n in names for f in (lo, hi)), 2)
+    return report
+
+
+# ---------------------------------------------------------------------------
 # Interface (CALIPSO tab of the 3D viewport sidebar)
 # ---------------------------------------------------------------------------
 

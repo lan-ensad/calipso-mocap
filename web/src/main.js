@@ -18,9 +18,11 @@
 // URL parameters:
 //   decor=<id>                  capitoline-courtyard (default), small-garden, reading-room,
 //                               pantheon-interior, apartment-07 (unique prefix accepted);
-//   trial=trial1|trial2|saut|waack  trial (default trial1: standing dance; trial2: floor work;
-//                               saut: vertical jump; waack: rave mode dance, rave included);
+//   trial=trial1|trial2|saut|waack|enchainement  trial (default trial1: standing dance;
+//                               trial2: floor work; saut: vertical jump; waack: rave mode
+//                               dance, rave included; enchainement: trial1 then trial2, joined);
 //   cam=author                  start in the decor author's view (otherwise mannequin view);
+//   nav=vol                     start in free flight (default: orbit around the mannequin);
 //   play=0                      start paused (autoplay by default);
 //   fin=boucle|arret            end of trial: loop with a 0.5 s crossfade (default), or
 //                               stop on the last frame (Play restarts from the beginning);
@@ -85,14 +87,15 @@ const DECORS = [
 // "source": origin of the movement (credit). Danced trial: number of beats ("temps") to sync
 // with the music and time of the first beat (s); the first one found becomes the rave mode dance.
 const TRIALS = [
-    { id: 'trial1', titre: 'Danse debout', url: 'assets/mannequins/mpfb_trial1.glb' },
-    { id: 'trial2', titre: 'Travail au sol', url: 'assets/mannequins/mpfb_trial2.glb' },
+    { id: 'trial1', titre: 'calipso_trial1', url: 'assets/mannequins/mpfb_trial1.glb' },
+    { id: 'trial2', titre: 'calipso_trial2', url: 'assets/mannequins/mpfb_trial2.glb' },
+    { id: 'enchainement', titre: 'calipso_enchainement', url: 'assets/mannequins/mpfb_enchainement.glb' },
     {
-        id: 'saut', titre: 'Saut vertical', url: 'assets/mannequins/mpfb_saut.glb',
+        id: 'saut', titre: 'qualisys_saut', url: 'assets/mannequins/mpfb_saut.glb',
         source: 'données d’exemple Qualisys'
     },
     {
-        id: 'waack', titre: 'Waack (rave)', url: 'assets/mannequins/mpfb_waack.glb',
+        id: 'waack', titre: 'aist_waack', url: 'assets/mannequins/mpfb_waack.glb',
         source: 'AIST Dance Video Database', temps: 64, premierTemps: 0
     }
 ];
@@ -492,13 +495,14 @@ async function main() {
     rig.addComponent('script').create(XrSession);
     camera.setPosition(0, 1.5, 3.5);
 
-    // superspl.at-style navigation: free flight, orbit when needed (navigation.mjs).
+    // superspl.at-style navigation: orbit around the mannequin by default, free flight on
+    // demand (navigation.mjs).
     const nav = new Navigation({
         app, camera, canvas,
         onModeChange: () => updateNavUi(),
         onGesture: () => hideHelp()
     });
-    nav.mode = params.get('nav') === 'orbite' ? 'orbite' : 'vol';
+    nav.mode = params.get('nav') === 'vol' ? 'vol' : 'orbite';
     // input=0 or automatic rotation: camera driven by the script only.
     if (spinSpeed !== 0 || !inputEnabled) nav.actif = false;
     app.on('update', (dt) => nav.update(dt));

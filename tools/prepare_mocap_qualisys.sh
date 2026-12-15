@@ -2,6 +2,9 @@
 # Build the "vertical jump" (CMJ) Pose2Sim session from the
 # Qualisys example data (markerless-example-data-for-prisma).
 #
+# Usage: tools/prepare_mocap_qualisys.sh [source directory]
+#   (default: data/raw/qualisys/Joe Doe_02/2026-09-25_CMJ)
+#
 # Resulting tree (layout expected by Pose2Sim):
 #   mocap/qualisys_cmj/
 #   ├── Config.toml               session settings (versioned)
@@ -14,6 +17,8 @@
 #
 # Never rename the videos: pairing by the trailing serial number.
 set -euo pipefail
+# -h, --help: print the header comment above (without the '#') and exit.
+for a in "$@"; do case "$a" in -h|--help) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; exit 0 ;; esac; done
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="${1:-$ROOT/data/raw/qualisys/Joe Doe_02/2026-09-25_CMJ}"

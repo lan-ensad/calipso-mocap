@@ -1,8 +1,9 @@
 extends Camera3D
 class_name OrbitCamera
 
-## Navigation camera, modeled on the superspl.at viewer: free flight by
-## default, orbit when needed. Same gestures as the web version (navigation.mjs).
+## Navigation camera, modeled on the superspl.at viewer: orbit around the
+## mannequin by default, free flight on demand. Same gestures as the web version
+## (navigation.mjs).
 ##
 ## Flight: drag = look around in place, ZQSD or arrows = move,
 ##         A / E = down / up, wheel = move forward or backward,
@@ -69,8 +70,8 @@ var ui_hit_test: Callable
 ## Targeted point query: (screen position, callback(Variant)); null = nothing at that spot.
 var pick_point: Callable
 
-## True: rotation around `target`; false: free flight.
-var orbiting := false
+## True: rotation around `target` (default, as on the web); false: free flight.
+var orbiting := true
 ## Pose requested by the gestures; the displayed image catches up smoothly (_shown_*).
 var yaw := 0.0
 var pitch := 0.0

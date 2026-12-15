@@ -49,7 +49,13 @@ Gardées (solveur, options propres aux prises CALIPSO dans `tools/retarget.sh`) 
 1. **`--appuis <TRC>`** : appuis réels lus dans les keypoints triangulés par Pose2Sim (TRC filtré
    avant marker augmentation). Poids d'appui en rampe sur la hauteur réelle : tronc (hanches 18 → 9 cm,
    épaules 20 → 12 cm), mains (poignet 16 → 7 cm), pieds (point le plus bas 6 → 4,5 cm et pied
-   immobile, moins de 0,3 à 0,5 m/s). Tronc porteur : point le plus bas du tronc (fesses, dos,
+   immobile, moins de 0,3 à 0,5 m/s). Assise genoux pliés (ajout du 15/12) : hanches à
+   15-21 cm, au-dessus de la rampe du tronc, mais 30 à 60 cm derrière les talons. Les pieds
+   ne peuvent pas porter le corps, seules les fesses le peuvent. Poids : hanches basses
+   (28 → 22 cm) × hanches derrière les talons, dans l'axe des pieds (18 → 28 cm). Les
+   accroupis, hanches aussi basses mais 6 à 17 cm derrière les talons, restent à 0
+   (vérifié sur les vidéos). Plages ajoutées : trial2 13-24, 98-138, 188-191 ; trial1
+   inchangée. Tronc porteur : point le plus bas du tronc (fesses, dos,
    tête) posé à z = 0 au lieu des semelles ; deux pieds posés : semelle la plus haute épinglée ;
    haut du corps relevé s'il passe sous le sol (coudes) ; chevilles relevées par IK là où une
    semelle passe sous le sol, descendues là où un pied posé reste au-dessus ; mains descendues

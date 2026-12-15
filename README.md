@@ -55,7 +55,8 @@ data/          données brutes, hors Git (tools/fetch_data.sh)
   mannequins/    CesiumMan.glb, RiggedFigure.glb
   splats/        5 scènes superspl.at (SOG)
   mpfb/          packs MakeHuman CC0 : tenue (suits02), peau et yeux (system assets)
-mocap/         sessions Pose2Sim : calipso (trial1, trial2), qualisys_cmj (saut),
+mocap/         sessions Pose2Sim : calipso (trial1, trial2, enchainement : les deux
+               raccordées en une prise de 490 images), qualisys_cmj (saut),
                aist_waack (danse du mode rave)
 blender/       fichiers .blend de travail (integration.blend)
   mannequin.blend  mannequin MPFB maître : mesh habillé, textures, squelette, skin weights
@@ -82,17 +83,18 @@ Prérequis : Blender 5.3+ (import SPZ natif), Node.js avec
 `@playcanvas/splat-transform` (testé en v3.13.1), Godot 4.8-stable et ses
 export templates (addon GDGS déjà inclus dans `godot/addons/gdgs`),
 [uv](https://docs.astral.sh/uv/) pour l'environnement Python de Pose2Sim.
+Chaque script `tools/*.sh` affiche son mode d'emploi avec `-h` ou `--help`.
 
 ```bash
 tools/fetch_data.sh          # données brutes (≈ 1,1 Go), idempotent
 tools/fetch_data.sh mpfb     # packs MakeHuman de la tenue, de la peau et des yeux (452 Mo)
-tools/prepare_mocap.sh       # session Pose2Sim dans mocap/calipso
+tools/prepare_mocap.sh       # session Pose2Sim dans mocap/calipso, dont les vidéos raccordées d'enchainement
 uv venv .venv --python 3.12  # environnement Pose2Sim (≈ 1,9 Go)
 uv pip install --python .venv -r mocap/requirements.txt   # versions exactes : mocap/requirements.lock.txt
 tools/run_pose2sim.sh        # pose 2D, triangulation, filtrage, marker augmentation, OpenSim (.trc, .mot)
 blender -b --python retarget/build_mannequin.py -- --force --tenue matcreator_mc-skinsuit_2022 \
     --peau young_caucasian_male --yeux brown   # mannequin habillé, Blender 5.3 avec MPFB (sans option : mannequin nu)
-tools/retarget.sh trial1     # BVH -> blender/animation/trial1.blend -> assets/mannequins/mpfb_trial1.glb, idem trial2, saut, waack
+tools/retarget.sh trial1     # BVH -> blender/animation/trial1.blend -> assets/mannequins/mpfb_trial1.glb, idem trial2, enchainement, saut, waack
                              # autres sessions : mocap/qualisys_cmj/README.md (saut), mocap/aist_waack/README.md (danse)
 tools/export_animation.sh trial1   # après retouche dans Blender : GLB seul (docs/retouche-animation.md)
 tools/convert_splats.sh      # scènes SOG -> SPZ (data/splats/*/<nom>.spz)
@@ -165,7 +167,8 @@ puis `http://localhost:8060/` sur l'appareil, sans certificat. Arrêt : Ctrl+C.
 
 Paramètres d'URL utiles (liste complète en tête de
 [web/src/main.js](web/src/main.js)) : `?decor=reading-room`, `?trial=saut`,
-`?rave=1` ou `?trial=waack` (rave et danse Waack), `?son=0`, `?play=0`, `?hud=1` (images/s et API graphique),
+`?rave=1` ou `?trial=waack` (rave et danse Waack), `?trial=enchainement`, `?nav=vol` (démarrer en vol
+au lieu de l'orbite), `?son=0`, `?play=0`, `?hud=1` (images/s et API graphique),
 `?device=webgl2`.
 
 ## Décors gaussian splatting dans Blender
